@@ -38,7 +38,6 @@ public sealed class VoiceVisualizerCard
 	Sandbox.UI.Panel _avatarWrap;
 	Sandbox.UI.Image _avatarImage;
 	Sandbox.UI.Label _name;
-	Sandbox.UI.Label _badge;
 	Sandbox.UI.Panel _well;
 	Sandbox.UI.Image _canvas;
 
@@ -51,7 +50,6 @@ public sealed class VoiceVisualizerCard
 	bool _assignedDemo;
 	string _loadedAvatarId = "";
 	string _lastName = "";
-	string _lastBadge = "";
 	bool _visible;
 	bool _avatarShown = true;
 	string _appliedFormat = "";
@@ -103,16 +101,6 @@ public sealed class VoiceVisualizerCard
 		_name.Style.Overflow = OverflowMode.Hidden;
 		_name.Style.TextOverflow = TextOverflow.Ellipsis;
 
-		_badge = _header.AddChild( new Sandbox.UI.Label( "" ) );
-		_badge.Style.FlexShrink = 0f;
-		_badge.Style.FontFamily = "Roboto Mono";
-		_badge.Style.FontColor = VoiceVisualizerPalette.TextSecondary();
-		_badge.Style.TextTransform = TextTransform.Uppercase;
-		_badge.Style.LetterSpacing = Length.Pixels( 0.8f );
-		_badge.Style.MarginLeft = Length.Pixels( 6f );
-		_badge.Style.WhiteSpace = WhiteSpace.NoWrap;
-		_badge.Style.Display = DisplayMode.None;
-
 		_well = _card.AddChild<Sandbox.UI.Panel>();
 		_well.Style.FlexShrink = 0f;
 		_well.Style.BackgroundColor = VoiceVisualizerPalette.SurfaceWell();
@@ -159,7 +147,7 @@ public sealed class VoiceVisualizerCard
 		var canvasChanged = ApplyLayout( format, config.Scale );
 		if ( canvasChanged ) _canvas.Texture = _renderer.Texture;
 
-		UpdateSpeakerInfo( sample, config.ShowAvatars, isStacked, config.MicFeedback );
+		UpdateSpeakerInfo( sample, config.ShowAvatars );
 
 		var isBars = VoiceVisualizerConfig.NormalizeStyle( config.Style ) == VoiceVisualizerConfig.StyleBars;
 		var effectiveCols = isBars
@@ -202,7 +190,7 @@ public sealed class VoiceVisualizerCard
 		_card.Style.Display = DisplayMode.None;
 	}
 
-	void UpdateSpeakerInfo( VoiceVisualizerSpeakerSample sample, bool showAvatars, bool isStacked, bool micFeedback )
+	void UpdateSpeakerInfo( VoiceVisualizerSpeakerSample sample, bool showAvatars )
 	{
 		var wantAvatar = showAvatars;
 		if ( wantAvatar != _avatarShown )
@@ -226,24 +214,6 @@ public sealed class VoiceVisualizerCard
 		{
 			_lastName = sample.DisplayName;
 			_name.Text = sample.DisplayName;
-		}
-
-		var badge = "";
-		if ( isStacked )
-		{
-			if ( sample.IsDemo ) badge = "DEMO";
-			else if ( sample.IsLocal && sample.IsRecording && micFeedback ) badge = "LIVE";
-			else if ( sample.IsLocal ) badge = "YOU";
-		}
-
-		if ( badge != _lastBadge )
-		{
-			_lastBadge = badge;
-			_badge.Text = badge;
-			_badge.Style.Display = badge == "" ? DisplayMode.None : DisplayMode.Flex;
-			_badge.Style.FontColor = badge == "LIVE"
-				? VoiceVisualizerPalette.AccentLocalMic( 0.9f )
-				: VoiceVisualizerPalette.TextSecondary();
 		}
 	}
 
@@ -367,7 +337,6 @@ public sealed class VoiceVisualizerCard
 		_avatarWrap.Style.MarginRight = Length.Pixels( gapAvatar );
 
 		_name.Style.FontSize = Length.Pixels( MathF.Round( (isStacked ? 12f : 13f) * scale ) );
-		_badge.Style.FontSize = Length.Pixels( MathF.Round( 9.5f * scale ) );
 
 		_well.Style.Width = Length.Pixels( wellW );
 		_well.Style.Height = Length.Pixels( wellH );
