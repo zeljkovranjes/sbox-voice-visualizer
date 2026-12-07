@@ -1,0 +1,24 @@
+{
+  "Title": "Voice Visualizer",
+  "Type": "addon",
+  "Org": "local",
+  "OrgTitle": null,
+  "Ident": "voice_visualizer",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": "ui/branding/*.svg",
+  "PublishUsedAssetsOnly": false,
+  "PackageReferences": [],
+  "EditorReferences": null,
+  "Mounts": null,
+  "IsStandaloneOnly": false,
+  "AI": {
+    "EnableMcpCommunication": true
+  },
+  "Metadata": {
+    "StartupScene": "scenes/testing_scene.scene",
+    "ParentPackage": "facepunch.sandbox",
+    "Summary": "Halftone dot-matrix voice visualizer for Sandbox with automatic Superuser module integration.",
+    "WorkshopTags": []
+  }
+}

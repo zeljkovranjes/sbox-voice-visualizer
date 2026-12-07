@@ -1,0 +1,34 @@
+# Editor files
+.vs/*
+.vscode/*
+*.csproj
+obj
+bin
+Properties/*
+code/Properties/*
+*launchSettings.json
+*.sln
+*.slnx
+*idea
+
+# Asset files
+.sbox/*
+*.generated.*
+*.*_c
+!*.shader_c
+*.los
+*.vpk
+
+# Exported / standalone games
+Exports/
+
+# Local notes
+CLAUDE.md
+DEVLOG.md
+.claude/
+
+# Offline test and compile tools (plain .NET, outside what s&box compiles)
+!Tools/**/*.csproj
+Tools/*/bin/
+Tools/*/obj/
+docs-dev/
