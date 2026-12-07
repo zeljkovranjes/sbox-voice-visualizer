@@ -1,12 +1,13 @@
 /// <summary>
-/// Real-time vocal processor for one speaker supporting two authentic physical modes:
+/// Real-time vocal processor for one speaker supporting two authentic physical modes with zero synthetic carrier waves:
 /// <list type="bullet">
-/// <item><b>Halftone waveform mode</b> (<c>spectrumMode = false</c>): fractionally interpolated rolling speech
-/// envelope modulated by 14-band acoustic viseme formants for a silky time-domain voice wave.</item>
+/// <item><b>Halftone waveform mode</b> (<c>spectrumMode = false</c>): true scrolling time-domain speech waveform driven
+/// by fractionally interpolated live loudness and onset transient history, so every spoken syllable travels cleanly
+/// across the mirrored halftone dots and pauses carve real valleys.</item>
 /// <item><b>Spectrum bar EQ mode</b> (<c>spectrumMode = true</c>): band-isolated 14-band acoustic analyzer driven
 /// directly by live OVR <c>Voice.Visemes</c> (vowels on the left, stops in the middle, fricatives/sibilants on the
-/// right) with fast attack, crisp decay, and near-zero floor on inactive bands so specific bars spike independently
-/// with what the speaker actually says.</item>
+/// right) with fast attack, crisp decay, and zero floor on inactive bands so specific bars spike independently with
+/// what the speaker actually says.</item>
 /// </list>
 /// Allocates no memory during updates.
 /// </summary>
@@ -15,9 +16,11 @@ public sealed class VoiceVisualizerWaveform
 	public const int MaxColumns = VoiceVisualizerConfig.MaxColumns;
 	const int MaxVisemes = 16;
 	const int AcousticBandCount = 14;
-	const float HistoryStepSeconds = 0.032f;
-	const float WaveAttackRate = 30f;
-	const float WaveReleaseRate = 10f;
+	const float WaveformWindowSeconds = 0.92f;
+	const float MinHistoryStepSeconds = 0.016f;
+	const float MaxHistoryStepSeconds = 0.045f;
+	const float WaveAttackRate = 38f;
+	const float WaveReleaseRate = 18f;
 	const float BarsAttackRate = 42f;
 	const float BarsReleaseRate = 12.5f;
 	const float PeakHoldDuration = 0.14f;
@@ -130,20 +133,28 @@ public sealed class VoiceVisualizerWaveform
 		_smoothedAmplitude = _smoothedAmplitude + (energy - _smoothedAmplitude) * ampBlend;
 		if ( _smoothedAmplitude < 0.001f ) _smoothedAmplitude = 0f;
 
-		_phase += dt * (4.5f + _smoothedAmplitude * 6.0f + _laughterIntensity * 4.5f);
-		if ( _phase > 628.3185f ) _phase -= 628.3185f;
-
-		// Keep rolling speech history advancing smoothly for halftone waveform mode
-		_sampleAccum += dt;
-		while ( _sampleAccum >= HistoryStepSeconds )
+		// Only used for laughter shimmer modulation when LaughterScore > 0
+		if ( _laughterIntensity > 0.01f )
 		{
-			_sampleAccum -= HistoryStepSeconds;
+			_phase += dt * (8.0f + _laughterIntensity * 6.0f);
+			if ( _phase > 628.3185f ) _phase -= 628.3185f;
+		}
+
+		// Real vocal sample entering column 0 of the time-domain scrolling waveform
+		var waveSample = energy <= 0f ? 0f : ClampRange( energy + _flux * 0.22f * energy, 0f, 1f );
+
+		// Consistent ~0.92s scrolling window across both inline (28 cols) and stacked (46 cols) layouts
+		var stepSeconds = ClampRange( WaveformWindowSeconds / _columns, MinHistoryStepSeconds, MaxHistoryStepSeconds );
+		_sampleAccum += dt;
+		while ( _sampleAccum >= stepSeconds )
+		{
+			_sampleAccum -= stepSeconds;
 			for ( var i = _columns - 1; i > 0; i-- )
 			{
-				_history[i] = _history[i - 1] * 0.965f;
+				_history[i] = _history[i - 1] * 0.985f;
 			}
 
-			_history[0] = energy;
+			_history[0] = waveSample;
 		}
 
 		// Copy visemes via foreach (avoids Breen IReadOnlyList.Count ambiguity)
@@ -160,10 +171,9 @@ public sealed class VoiceVisualizerWaveform
 
 		// Build 14 active speech bands (skipping index 0 = viseme_sil) in acoustic low->high or raw order
 		var visemeTotal = PopulateAcousticBands( _bands, _visemeBuf, visemeCount, phoneticVisemes );
-		var hasVisemes = visemeCount >= 15 && visemeTotal > 0.02f;
 		var visemeMix = ClampRange( (visemeTotal - 0.02f) / 0.12f, 0f, 1f );
 		var denom = _columns > 1 ? (float)(_columns - 1) : 1f;
-		var historyFrac = ClampRange( _sampleAccum / HistoryStepSeconds, 0f, 1f );
+		var historyFrac = ClampRange( _sampleAccum / stepSeconds, 0f, 1f );
 
 		if ( spectrumMode )
 		{
@@ -171,7 +181,7 @@ public sealed class VoiceVisualizerWaveform
 		}
 		else
 		{
-			ComputeHalftoneWaveTargets( energy, historyFrac, hasVisemes, denom, spatialAudio, stereoPan );
+			ComputeHalftoneWaveTargets( waveSample, historyFrac, denom, spatialAudio, stereoPan );
 		}
 
 		// Smooth each column with style-appropriate attack/release and optional peak-hold inertia
@@ -221,7 +231,7 @@ public sealed class VoiceVisualizerWaveform
 
 	/// <summary>
 	/// Band-isolated EQ targets for <c>bars</c> style: each column responds directly to the 14 live OVR speech viseme
-	/// bands via a narrow acoustic kernel so active phonemes spike individual bars while inactive bands stay low.
+	/// bands via a narrow acoustic kernel so active phonemes spike individual bars while inactive bands stay at zero.
 	/// Falls back gracefully to loudness + transient flux only when lipsync data is absent.
 	/// </summary>
 	void ComputeSpectrumBarTargets( float energy, float visemeMix, float denom, bool spatialAudio, float stereoPan )
@@ -261,7 +271,7 @@ public sealed class VoiceVisualizerWaveform
 			// Laughter shimmer: bright high-frequency flutter when laughter score rises
 			if ( _laughterIntensity > 0.02f )
 			{
-				var sparkle = 0.5f + 0.5f * MathF.Sin( i * 1.9f - _phase * 3.4f );
+				var sparkle = 0.5f + 0.5f * MathF.Sin( i * 1.9f - _phase * 1.8f );
 				var hiWeight = 0.35f + 0.65f * u;
 				target += _laughterIntensity * (0.10f + 0.28f * sparkle) * loudness * hiWeight;
 			}
@@ -273,37 +283,25 @@ public sealed class VoiceVisualizerWaveform
 	}
 
 	/// <summary>
-	/// Silky time-domain speech wave targets for <c>halftone</c> style: fractionally interpolated rolling loudness
-	/// history combined with 14-band phonetic formant peaks.
+	/// Pure real-time scrolling time-domain waveform targets for <c>halftone</c> style: each column shows fractionally
+	/// interpolated live speech amplitude/transient history with zero synthetic sine waves or global smear.
 	/// </summary>
-	void ComputeHalftoneWaveTargets( float energy, float historyFrac, bool hasVisemes, float denom, bool spatialAudio, float stereoPan )
+	void ComputeHalftoneWaveTargets( float waveSample, float historyFrac, float denom, bool spatialAudio, float stereoPan )
 	{
 		for ( var i = 0; i < _columns; i++ )
 		{
 			var u = i / denom;
-			var newer = i == 0 ? energy : _history[i - 1];
+			var newer = i == 0 ? waveSample : _history[i - 1];
 			var hist = _history[i] + (newer - _history[i]) * historyFrac;
 
-			var waveA = 0.5f + 0.5f * MathF.Sin( u * 11.4f - _phase * 1.15f );
-			var waveB = 0.5f + 0.5f * MathF.Cos( u * 19.2f + _phase * 0.72f );
-			var harmonic = 0.34f + 0.44f * waveA + 0.22f * waveB;
-			var profile = 1.0f - 0.24f * u * u;
-
 			var stereoScale = spatialAudio ? VoiceVisualizerSpatialMath.StereoPanWeight( stereoPan, u ) : 1f;
-			var baseSignal = hist * 0.62f + _smoothedAmplitude * 0.38f;
-			var shaped = baseSignal * harmonic * profile * stereoScale;
+			var shaped = hist * stereoScale;
 
-			if ( hasVisemes && _smoothedAmplitude > 0.01f )
+			// Laughter shimmer only when real LaughterScore is active on a non-silent column
+			if ( _laughterIntensity > 0.02f && shaped > 0.01f )
 			{
-				var formant = SampleAcousticKernel( u, _bands, AcousticBandCount );
-				var boostedFormant = formant <= 0.005f ? 0f : MathF.Pow( ClampRange( formant * 1.45f, 0f, 1f ), 0.82f );
-				shaped = shaped * 0.62f + (boostedFormant * _smoothedAmplitude * stereoScale) * 0.68f;
-			}
-
-			if ( _laughterIntensity > 0.02f && _smoothedAmplitude > 0.01f )
-			{
-				var sparkle = 0.5f + 0.5f * MathF.Sin( u * 29.0f - _phase * 3.1f );
-				shaped += _laughterIntensity * (0.14f + 0.24f * sparkle) * _smoothedAmplitude;
+				var sparkle = 0.5f + 0.5f * MathF.Sin( i * 1.9f - _phase * 1.8f );
+				shaped += _laughterIntensity * (0.08f + 0.22f * sparkle) * shaped;
 			}
 
 			if ( shaped < 0.002f ) shaped = 0f;

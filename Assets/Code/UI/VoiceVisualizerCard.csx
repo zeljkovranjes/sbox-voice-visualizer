@@ -175,7 +175,7 @@ public sealed class VoiceVisualizerCard
 
 		if ( redraw || canvasChanged || newlyShown )
 		{
-			_renderer.Render( _waveform, config.Style, effectiveCols, config.HalfRows, config.PeakHold, micLiveSilent, true, now );
+			_renderer.Render( _waveform, config.Style, effectiveCols, config.HalfRows, config.PeakHold, micLiveSilent, now );
 		}
 	}
 

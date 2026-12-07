@@ -88,7 +88,7 @@ public sealed class VoiceVisualizerWorldBar
 		if ( redraw || newlyShown )
 		{
 			var halfRows = Math.Min( config.HalfRows, 4 );
-			_renderer.Render( waveform, config.Style, waveform.Columns, halfRows, config.PeakHold, false, false, now );
+			_renderer.Render( waveform, config.Style, waveform.Columns, halfRows, config.PeakHold, false, now );
 		}
 	}
 

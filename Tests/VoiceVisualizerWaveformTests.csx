@@ -1,4 +1,4 @@
-/// <summary>Engine-free tests for <see cref="VoiceVisualizerWaveform"/> band-isolated EQ mode, halftone wave mode, phonetic visemes, laughter, peak-hold, and demo signal.</summary>
+/// <summary>Engine-free tests for <see cref="VoiceVisualizerWaveform"/> real-time scrolling halftone waveform, band-isolated EQ bars, phonetic visemes, laughter, peak-hold, and demo signal.</summary>
 public static class VoiceVisualizerWaveformTests
 {
 	public static List<string> Run()
@@ -14,7 +14,7 @@ public static class VoiceVisualizerWaveformTests
 		for ( var i = 0; i < 10; i++ ) wf.Update( 0f, null, 0f, 1f, 0f, 1.4f, 0.033f, 28, true, true, true, true, true );
 		if ( wf.PeakLevel != 0f ) fail.Add( $"silence produced non-zero PeakLevel {wf.PeakLevel} (bars)" );
 
-		// Demo signal drives expressive bounded column levels in halftone wave mode
+		// Demo signal drives expressive bounded column levels in scrolling halftone wave mode
 		var t = 0f;
 		for ( var i = 0; i < 45; i++ )
 		{
@@ -30,18 +30,46 @@ public static class VoiceVisualizerWaveformTests
 			if ( v < 0f || v > 1f ) fail.Add( $"column {c} out of [0,1]: {v}" );
 		}
 
+		// True scrolling halftone wave: short speech burst followed by silence travels right while column 0 returns to 0
+		var wfPulse = new VoiceVisualizerWaveform();
+		for ( var i = 0; i < 6; i++ ) wfPulse.Update( 0.7f, null, 0f, 1f, 0f, 1.4f, 0.020f, 28, false, true, false, false, false );
+		for ( var i = 0; i < 16; i++ ) wfPulse.Update( 0f, null, 0f, 1f, 0f, 1.4f, 0.020f, 28, false, true, false, false, false );
+		if ( wfPulse.ColumnLevel( 0 ) > 0.08f )
+			fail.Add( $"scrolling wave column 0 should settle near 0 after burst ends, got {wfPulse.ColumnLevel( 0 )}" );
+		var midPeak = 0f;
+		for ( var c = 8; c <= 16; c++ )
+		{
+			if ( wfPulse.ColumnLevel( c ) > midPeak ) midPeak = wfPulse.ColumnLevel( c );
+		}
+		if ( midPeak <= 0.35f )
+			fail.Add( $"scrolling wave burst should travel into mid columns (>0.35), got {midPeak}" );
+
+		// True scrolling halftone wave: steady constant tone produces flat non-oscillating plateau (no fake sine ripple)
+		var wfSteady = new VoiceVisualizerWaveform();
+		for ( var i = 0; i < 80; i++ ) wfSteady.Update( 0.5f, null, 0f, 1f, 0f, 1.4f, 0.020f, 28, false, true, false, false, false );
+		var minSteady = 1f;
+		var maxSteady = 0f;
+		for ( var c = 2; c <= 12; c++ )
+		{
+			var v = wfSteady.ColumnLevel( c );
+			if ( v < minSteady ) minSteady = v;
+			if ( v > maxSteady ) maxSteady = v;
+		}
+		if ( maxSteady - minSteady > 0.16f )
+			fail.Add( $"steady constant tone should not ripple on fake sine waves (spread={maxSteady - minSteady})" );
+
 		// Peak hold stays steady during PeakHoldDuration (0.14s) after a fresh spike, then decays cleanly
 		var wfPeak = new VoiceVisualizerWaveform();
-		for ( var i = 0; i < 12; i++ ) wfPeak.Update( 0.8f, null, 0f, 1f, 0f, 1.4f, 0.016f, 28, false, true, true, false, true );
-		var peakBefore = wfPeak.ColumnPeak( 4 );
+		for ( var i = 0; i < 16; i++ ) wfPeak.Update( 0.8f, null, 0f, 1f, 0f, 1.4f, 0.016f, 28, false, true, true, false, true );
+		var peakBefore = wfPeak.ColumnPeak( 2 );
 		if ( peakBefore <= 0.35f ) fail.Add( $"expected spike peak > 0.35, got {peakBefore}" );
 		wfPeak.Update( 0f, null, 0f, 1f, 0f, 1.4f, 0.05f, 28, false, true, true, false, true );
-		if ( wfPeak.ColumnPeak( 4 ) < wfPeak.ColumnLevel( 4 ) )
+		if ( wfPeak.ColumnPeak( 2 ) < wfPeak.ColumnLevel( 2 ) )
 			fail.Add( "peak-hold should stay at or above falling column level" );
-		if ( wfPeak.ColumnPeak( 4 ) < peakBefore - 0.001f )
-			fail.Add( $"peak-hold should hold steady during initial hold duration (before={peakBefore}, after={wfPeak.ColumnPeak( 4 )})" );
-		for ( var i = 0; i < 10; i++ ) wfPeak.Update( 0f, null, 0f, 1f, 0f, 1.4f, 0.04f, 28, false, true, true, false, true );
-		if ( wfPeak.ColumnPeak( 4 ) >= peakBefore )
+		if ( wfPeak.ColumnPeak( 2 ) < peakBefore - 0.001f )
+			fail.Add( $"peak-hold should hold steady during initial hold duration (before={peakBefore}, after={wfPeak.ColumnPeak( 2 )})" );
+		for ( var i = 0; i < 15; i++ ) wfPeak.Update( 0f, null, 0f, 1f, 0f, 1.4f, 0.04f, 28, false, true, true, false, true );
+		if ( wfPeak.ColumnPeak( 2 ) >= peakBefore )
 			fail.Add( "peak-hold should decay after hold duration expires" );
 
 		// Band-isolated EQ mode (bars): pure low vowel 'ou' (index 14) spikes left bars while right bars stay low

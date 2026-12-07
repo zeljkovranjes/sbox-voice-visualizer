@@ -13,7 +13,6 @@ public static class VoiceVisualizerPalette
 	public static Color LineOutlineActive() => new Color( 1f, 1f, 1f, 0.24f );
 	public static Color TextPrimary() => new Color( 236f / 255f, 236f / 255f, 238f / 255f, 1f );
 	public static Color TextSecondary() => new Color( 141f / 255f, 144f / 255f, 152f / 255f, 1f );
-	public static Color IdleDotTint() => new Color( 1f, 1f, 1f, 0.14f );
 	public static Color AccentLocalMic( float alpha ) => new Color( 85f / 255f, 228f / 255f, 200f / 255f, Clamp01( alpha ) );
 
 	/// <summary>Voice-reactive card outline interpolated between resting hairline and active highlight.</summary>
