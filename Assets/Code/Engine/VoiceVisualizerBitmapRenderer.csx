@@ -61,6 +61,7 @@ public sealed class VoiceVisualizerBitmapRenderer
 		int halfRows,
 		bool peakHold,
 		bool micLiveSilent,
+		bool showIdleFloor,
 		float pulseTime )
 	{
 		if ( _bitmap is null || _texture is null || waveform is null ) return;
@@ -80,7 +81,7 @@ public sealed class VoiceVisualizerBitmapRenderer
 		}
 		else
 		{
-			RenderHalftone( waveform, cols, halfRows, peakHold, micLiveSilent, pulseTime );
+			RenderHalftone( waveform, cols, halfRows, peakHold, micLiveSilent, showIdleFloor, pulseTime );
 		}
 
 		_texture.Update( _bitmap );
@@ -92,6 +93,7 @@ public sealed class VoiceVisualizerBitmapRenderer
 		int halfRows,
 		bool peakHold,
 		bool micLiveSilent,
+		bool showIdleFloor,
 		float pulseTime )
 	{
 		var pitch = VoiceVisualizerDotLayout.ComputePitch( _width, _height, cols, halfRows, CanvasPadding );
@@ -119,7 +121,7 @@ public sealed class VoiceVisualizerBitmapRenderer
 					_bitmap.DrawCircle( cx, idleUpperY, rPulse );
 					_bitmap.DrawCircle( cx, idleLowerY, rPulse );
 				}
-				else
+				else if ( showIdleFloor )
 				{
 					_bitmap.SetFill( VoiceVisualizerPalette.IdleDotTint() );
 					_bitmap.DrawCircle( cx, idleUpperY, idleRadius );
@@ -189,11 +191,6 @@ public sealed class VoiceVisualizerBitmapRenderer
 					var h = 2.5f + 4.0f * wave;
 					_bitmap.SetFill( VoiceVisualizerPalette.AccentLocalMic( 0.25f + 0.35f * wave ) );
 					_bitmap.DrawRect( new Rect( leftX, bottomY - h, barW, h ) );
-				}
-				else
-				{
-					_bitmap.SetFill( VoiceVisualizerPalette.IdleDotTint() );
-					_bitmap.DrawRect( new Rect( leftX, bottomY - 2.5f, barW, 2.5f ) );
 				}
 			}
 			else

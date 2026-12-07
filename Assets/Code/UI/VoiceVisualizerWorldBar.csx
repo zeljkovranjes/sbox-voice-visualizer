@@ -1,16 +1,15 @@
 /// <summary>
 /// One pooled diegetic overhead visualizer strip projected above a talking remote player's head in screen space.
-/// Shares the speaker's already-computed <see cref="VoiceVisualizerWaveform"/> from <see cref="VoiceVisualizerCard"/>
-/// so there is zero duplicate audio processing and frame-locked sync between HUD and world view.
+/// Renders with a fully transparent background (no dark box or border) and stays completely hidden until the speaker
+/// produces active voice energy. Shares the speaker's already-computed <see cref="VoiceVisualizerWaveform"/> from
+/// <see cref="VoiceVisualizerCard"/> for zero duplicate audio processing and frame-locked HUD/world sync.
 /// </summary>
 public sealed class VoiceVisualizerWorldBar
 {
-	const float BaseWidth = 96f;
-	const float BaseHeight = 24f;
-	const float BasePad = 2f;
+	const float BaseWidth = 92f;
+	const float BaseHeight = 20f; // Exact 184:40 (2x) aspect ratio -> perfect circles, zero stretching
 
 	Sandbox.UI.Panel _root;
-	Sandbox.UI.Panel _well;
 	Sandbox.UI.Image _canvas;
 	VoiceVisualizerBitmapRenderer _renderer;
 
@@ -26,23 +25,11 @@ public sealed class VoiceVisualizerWorldBar
 
 		_root = parent.AddChild<Sandbox.UI.Panel>();
 		_root.Style.Position = PositionMode.Absolute;
-		_root.Style.BackgroundColor = VoiceVisualizerPalette.SurfaceWorldBar();
-		_root.Style.BorderWidth = Length.Pixels( 1f );
-		_root.Style.BorderColor = VoiceVisualizerPalette.LineOutline();
-		_root.Style.PaddingLeft = Length.Pixels( BasePad );
-		_root.Style.PaddingRight = Length.Pixels( BasePad );
-		_root.Style.PaddingTop = Length.Pixels( BasePad );
-		_root.Style.PaddingBottom = Length.Pixels( BasePad );
 		_root.Style.Set( "transform", "translate( -50%, -100% )" );
 		_root.Style.PointerEvents = PointerEvents.None;
 		_root.Style.Display = DisplayMode.None;
 
-		_well = _root.AddChild<Sandbox.UI.Panel>();
-		_well.Style.Width = Length.Percent( 100f );
-		_well.Style.Height = Length.Percent( 100f );
-		_well.Style.BackgroundColor = VoiceVisualizerPalette.SurfaceWell();
-
-		_canvas = _well.AddChild<Sandbox.UI.Image>();
+		_canvas = _root.AddChild<Sandbox.UI.Image>();
 		_canvas.Texture = _renderer.Texture;
 		_canvas.Style.Width = Length.Percent( 100f );
 		_canvas.Style.Height = Length.Percent( 100f );
@@ -58,6 +45,12 @@ public sealed class VoiceVisualizerWorldBar
 		float now,
 		bool redraw )
 	{
+		if ( waveform is null || waveform.PeakLevel < VoiceVisualizerDotLayout.ActiveThreshold )
+		{
+			Hide();
+			return;
+		}
+
 		var distAlpha = VoiceVisualizerSpatialMath.WorldBarAlpha( sample.Distance, sample.MaxDistance );
 		var alpha = distAlpha * sample.FadeAlpha;
 		if ( alpha <= 0.02f )
@@ -94,9 +87,8 @@ public sealed class VoiceVisualizerWorldBar
 
 		if ( redraw || newlyShown )
 		{
-			var cols = Math.Min( waveform.Columns, 24 );
 			var halfRows = Math.Min( config.HalfRows, 4 );
-			_renderer.Render( waveform, config.Style, cols, halfRows, config.PeakHold, false, now );
+			_renderer.Render( waveform, config.Style, waveform.Columns, halfRows, config.PeakHold, false, false, now );
 		}
 	}
 

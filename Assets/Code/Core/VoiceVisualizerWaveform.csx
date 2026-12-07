@@ -1,15 +1,25 @@
 /// <summary>
-/// Real-time vocal envelope processor for one speaker: combines live voice amplitude history, phonetic viseme formant
-/// mapping, laughter shimmer, spatial proximity/stereo weighting, and per-column peak-hold inertia to drive both the
-/// halftone dot-matrix and bottom-aligned spectrum bar visualizers. Allocates no memory during updates.
+/// Real-time vocal processor for one speaker supporting two authentic physical modes:
+/// <list type="bullet">
+/// <item><b>Halftone waveform mode</b> (<c>spectrumMode = false</c>): fractionally interpolated rolling speech
+/// envelope modulated by 14-band acoustic viseme formants for a silky time-domain voice wave.</item>
+/// <item><b>Spectrum bar EQ mode</b> (<c>spectrumMode = true</c>): band-isolated 14-band acoustic analyzer driven
+/// directly by live OVR <c>Voice.Visemes</c> (vowels on the left, stops in the middle, fricatives/sibilants on the
+/// right) with fast attack, crisp decay, and near-zero floor on inactive bands so specific bars spike independently
+/// with what the speaker actually says.</item>
+/// </list>
+/// Allocates no memory during updates.
 /// </summary>
 public sealed class VoiceVisualizerWaveform
 {
 	public const int MaxColumns = VoiceVisualizerConfig.MaxColumns;
 	const int MaxVisemes = 16;
-	const float HistoryStepSeconds = 0.036f;
-	const float AttackRate = 28f;
-	const float ReleaseRate = 9.5f;
+	const int AcousticBandCount = 14;
+	const float HistoryStepSeconds = 0.032f;
+	const float WaveAttackRate = 30f;
+	const float WaveReleaseRate = 10f;
+	const float BarsAttackRate = 42f;
+	const float BarsReleaseRate = 12.5f;
 	const float PeakHoldDuration = 0.14f;
 	const float PeakFallRate = 1.65f;
 	const float SilenceFloor = 0.003f;
@@ -20,8 +30,11 @@ public sealed class VoiceVisualizerWaveform
 	float[] _targets = new float[MaxColumns];
 	float[] _history = new float[MaxColumns];
 	float[] _visemeBuf = new float[MaxVisemes];
+	float[] _bands = new float[AcousticBandCount];
 	float _sampleAccum;
 	float _phase;
+	float _prevEnergy;
+	float _flux;
 	float _smoothedAmplitude;
 	float _peakLevel;
 	float _laughterIntensity;
@@ -44,9 +57,12 @@ public sealed class VoiceVisualizerWaveform
 		}
 
 		for ( var i = 0; i < MaxVisemes; i++ ) _visemeBuf[i] = 0f;
+		for ( var i = 0; i < AcousticBandCount; i++ ) _bands[i] = 0f;
 
 		_sampleAccum = 0f;
 		_phase = 0f;
+		_prevEnergy = 0f;
+		_flux = 0f;
 		_smoothedAmplitude = 0f;
 		_peakLevel = 0f;
 		_laughterIntensity = 0f;
@@ -66,8 +82,8 @@ public sealed class VoiceVisualizerWaveform
 	}
 
 	/// <summary>
-	/// Advances the waveform by <paramref name="dt"/> seconds using live voice amplitude, optional 15-band viseme
-	/// weights, laughter score, spatial proximity/pan, and feature toggles.
+	/// Advances the visualizer state by <paramref name="dt"/> seconds using live voice amplitude, optional 15-band
+	/// viseme weights, laughter score, spatial proximity/pan, style mode, and feature toggles.
 	/// </summary>
 	public void Update(
 		float amplitude,
@@ -78,6 +94,7 @@ public sealed class VoiceVisualizerWaveform
 		float sensitivity,
 		float dt,
 		int columns,
+		bool spectrumMode,
 		bool phoneticVisemes,
 		bool laughterShimmer,
 		bool spatialAudio,
@@ -102,14 +119,21 @@ public sealed class VoiceVisualizerWaveform
 		if ( energy < SilenceFloor ) energy = 0f;
 		if ( energy > 1f ) energy = 1f;
 
-		var ampBlend = 1f - MathF.Exp( -(energy > _smoothedAmplitude ? AttackRate : ReleaseRate) * dt );
+		// Track short-term loudness transients (syllable onsets / plosives)
+		var instantFlux = MathF.Abs( energy - _prevEnergy ) * 3.5f;
+		if ( instantFlux > 1f ) instantFlux = 1f;
+		_prevEnergy = energy;
+		var fluxBlend = 1f - MathF.Exp( -(instantFlux > _flux ? 32f : 12f) * dt );
+		_flux = _flux + (instantFlux - _flux) * fluxBlend;
+
+		var ampBlend = 1f - MathF.Exp( -(energy > _smoothedAmplitude ? WaveAttackRate : WaveReleaseRate) * dt );
 		_smoothedAmplitude = _smoothedAmplitude + (energy - _smoothedAmplitude) * ampBlend;
 		if ( _smoothedAmplitude < 0.001f ) _smoothedAmplitude = 0f;
 
 		_phase += dt * (4.5f + _smoothedAmplitude * 6.0f + _laughterIntensity * 4.5f);
 		if ( _phase > 628.3185f ) _phase -= 628.3185f;
 
-		// Shift rolling speech history from left to right at fixed cadence so bursts travel organically across columns
+		// Keep rolling speech history advancing smoothly for halftone waveform mode
 		_sampleAccum += dt;
 		while ( _sampleAccum >= HistoryStepSeconds )
 		{
@@ -134,56 +158,28 @@ public sealed class VoiceVisualizerWaveform
 			}
 		}
 
-		var hasVisemes = visemeCount > 1;
+		// Build 14 active speech bands (skipping index 0 = viseme_sil) in acoustic low->high or raw order
+		var visemeTotal = PopulateAcousticBands( _bands, _visemeBuf, visemeCount, phoneticVisemes );
+		var hasVisemes = visemeCount >= 15 && visemeTotal > 0.02f;
+		var visemeMix = ClampRange( (visemeTotal - 0.02f) / 0.12f, 0f, 1f );
 		var denom = _columns > 1 ? (float)(_columns - 1) : 1f;
+		var historyFrac = ClampRange( _sampleAccum / HistoryStepSeconds, 0f, 1f );
 
-		for ( var i = 0; i < _columns; i++ )
+		if ( spectrumMode )
 		{
-			var u = i / denom;
-			var hist = _history[i];
-
-			// Multi-lobe speech contour: strong vocal energy on left/mid peaks, natural crisp valleys, delicate high tail
-			var waveA = 0.5f + 0.5f * MathF.Sin( u * 11.4f - _phase * 1.15f );
-			var waveB = 0.5f + 0.5f * MathF.Cos( u * 19.2f + _phase * 0.72f );
-			var harmonic = 0.34f + 0.44f * waveA + 0.22f * waveB;
-
-			// Slight natural roll-off on the far right (matching reference silhouette)
-			var profile = 1.0f - 0.26f * u * u;
-
-			var formant = 0f;
-			if ( hasVisemes )
-			{
-				formant = phoneticVisemes
-					? SamplePhoneticFormant( u, _visemeBuf, visemeCount )
-					: SampleLinearFormant( u, _visemeBuf, visemeCount );
-			}
-
-			var stereoScale = spatialAudio ? VoiceVisualizerSpatialMath.StereoPanWeight( stereoPan, u ) : 1f;
-
-			// Combine rolling history with immediate speech energy so peaks react instantly and travel across the strip
-			var baseSignal = hist * 0.60f + _smoothedAmplitude * 0.40f;
-			var shaped = baseSignal * harmonic * profile * stereoScale;
-			if ( hasVisemes && _smoothedAmplitude > 0.01f )
-			{
-				shaped = shaped * 0.70f + (formant * _smoothedAmplitude * profile * stereoScale) * 0.58f;
-			}
-
-			// Laughter shimmer: lively sparkling ripple & peak lift across higher harmonics
-			if ( _laughterIntensity > 0.02f && _smoothedAmplitude > 0.01f )
-			{
-				var sparkle = 0.5f + 0.5f * MathF.Sin( u * 29.0f - _phase * 3.1f );
-				shaped += _laughterIntensity * (0.14f + 0.24f * sparkle) * _smoothedAmplitude;
-			}
-
-			if ( shaped < 0.002f ) shaped = 0f;
-			if ( shaped > 1f ) shaped = 1f;
-			_targets[i] = shaped;
+			ComputeSpectrumBarTargets( energy, visemeMix, denom, spatialAudio, stereoPan );
+		}
+		else
+		{
+			ComputeHalftoneWaveTargets( energy, historyFrac, hasVisemes, denom, spatialAudio, stereoPan );
 		}
 
-		// Smooth each column with fast attack and controlled release, plus optional peak-hold inertia
+		// Smooth each column with style-appropriate attack/release and optional peak-hold inertia
 		var peak = 0f;
-		var attackFactor = 1f - MathF.Exp( -AttackRate * dt );
-		var releaseFactor = 1f - MathF.Exp( -ReleaseRate * dt );
+		var attackRate = spectrumMode ? BarsAttackRate : WaveAttackRate;
+		var releaseRate = spectrumMode ? BarsReleaseRate : WaveReleaseRate;
+		var attackFactor = 1f - MathF.Exp( -attackRate * dt );
+		var releaseFactor = 1f - MathF.Exp( -releaseRate * dt );
 
 		for ( var i = 0; i < _columns; i++ )
 		{
@@ -224,40 +220,193 @@ public sealed class VoiceVisualizerWaveform
 	}
 
 	/// <summary>
-	/// Groups OVR 15-viseme indices phonetically from warm low vowels on the left to crisp sibilants on the right:
-	/// [0] open vowels (aa, oh, ou), [1] front vowels (E, ih), [2] voiced/nasal/liquids (PP, nn, RR),
-	/// [3] stops/velars (DD, kk), [4] fricatives/sibilants (FF, TH, CH, SS).
+	/// Band-isolated EQ targets for <c>bars</c> style: each column responds directly to the 14 live OVR speech viseme
+	/// bands via a narrow acoustic kernel so active phonemes spike individual bars while inactive bands stay low.
+	/// Falls back gracefully to loudness + transient flux only when lipsync data is absent.
+	/// </summary>
+	void ComputeSpectrumBarTargets( float energy, float visemeMix, float denom, bool spatialAudio, float stereoPan )
+	{
+		if ( _smoothedAmplitude <= 0.002f && energy <= 0.002f )
+		{
+			for ( var i = 0; i < _columns; i++ ) _targets[i] = 0f;
+			return;
+		}
+
+		// Live speech loudness envelope with subtle onset punch
+		var loudness = ClampRange( MathF.Max( _smoothedAmplitude, energy * 0.92f ) + _flux * 0.14f, 0f, 1f );
+		var loudScale = 0.24f + 0.76f * loudness;
+
+		for ( var i = 0; i < _columns; i++ )
+		{
+			var u = i / denom;
+			var stereoScale = spatialAudio ? VoiceVisualizerSpatialMath.StereoPanWeight( stereoPan, u ) : 1f;
+
+			// 1. Primary live phonetic band energy (sharp per-band Gaussian kernel; inactive bands stay near 0)
+			var rawBand = SampleAcousticKernel( u, _bands, AcousticBandCount );
+			var shapedBand = rawBand <= 0.005f ? 0f : MathF.Pow( ClampRange( rawBand * 1.55f, 0f, 1f ), 0.78f );
+			var visemeTarget = shapedBand * loudScale;
+
+			// 2. Fallback when LipSync is disabled or warming up on the first frame: speech-body + consonant-transient lobes
+			var fallbackTarget = 0f;
+			if ( visemeMix < 0.999f )
+			{
+				var bodyLobe = MathF.Exp( -((u - 0.28f) * (u - 0.28f)) * 18f ) * _smoothedAmplitude * 0.85f;
+				var midLobe = MathF.Exp( -((u - 0.56f) * (u - 0.56f)) * 22f ) * (0.45f * _smoothedAmplitude + 0.55f * _flux);
+				var hiLobe = MathF.Exp( -((u - 0.82f) * (u - 0.82f)) * 26f ) * _flux * 0.95f;
+				fallbackTarget = ClampRange( bodyLobe + midLobe + hiLobe, 0f, 1f );
+			}
+
+			var target = (visemeTarget * visemeMix + fallbackTarget * (1f - visemeMix)) * stereoScale;
+
+			// Laughter shimmer: bright high-frequency flutter when laughter score rises
+			if ( _laughterIntensity > 0.02f )
+			{
+				var sparkle = 0.5f + 0.5f * MathF.Sin( i * 1.9f - _phase * 3.4f );
+				var hiWeight = 0.35f + 0.65f * u;
+				target += _laughterIntensity * (0.10f + 0.28f * sparkle) * loudness * hiWeight;
+			}
+
+			if ( target < 0.002f ) target = 0f;
+			if ( target > 1f ) target = 1f;
+			_targets[i] = target;
+		}
+	}
+
+	/// <summary>
+	/// Silky time-domain speech wave targets for <c>halftone</c> style: fractionally interpolated rolling loudness
+	/// history combined with 14-band phonetic formant peaks.
+	/// </summary>
+	void ComputeHalftoneWaveTargets( float energy, float historyFrac, bool hasVisemes, float denom, bool spatialAudio, float stereoPan )
+	{
+		for ( var i = 0; i < _columns; i++ )
+		{
+			var u = i / denom;
+			var newer = i == 0 ? energy : _history[i - 1];
+			var hist = _history[i] + (newer - _history[i]) * historyFrac;
+
+			var waveA = 0.5f + 0.5f * MathF.Sin( u * 11.4f - _phase * 1.15f );
+			var waveB = 0.5f + 0.5f * MathF.Cos( u * 19.2f + _phase * 0.72f );
+			var harmonic = 0.34f + 0.44f * waveA + 0.22f * waveB;
+			var profile = 1.0f - 0.24f * u * u;
+
+			var stereoScale = spatialAudio ? VoiceVisualizerSpatialMath.StereoPanWeight( stereoPan, u ) : 1f;
+			var baseSignal = hist * 0.62f + _smoothedAmplitude * 0.38f;
+			var shaped = baseSignal * harmonic * profile * stereoScale;
+
+			if ( hasVisemes && _smoothedAmplitude > 0.01f )
+			{
+				var formant = SampleAcousticKernel( u, _bands, AcousticBandCount );
+				var boostedFormant = formant <= 0.005f ? 0f : MathF.Pow( ClampRange( formant * 1.45f, 0f, 1f ), 0.82f );
+				shaped = shaped * 0.62f + (boostedFormant * _smoothedAmplitude * stereoScale) * 0.68f;
+			}
+
+			if ( _laughterIntensity > 0.02f && _smoothedAmplitude > 0.01f )
+			{
+				var sparkle = 0.5f + 0.5f * MathF.Sin( u * 29.0f - _phase * 3.1f );
+				shaped += _laughterIntensity * (0.14f + 0.24f * sparkle) * _smoothedAmplitude;
+			}
+
+			if ( shaped < 0.002f ) shaped = 0f;
+			if ( shaped > 1f ) shaped = 1f;
+			_targets[i] = shaped;
+		}
+	}
+
+	/// <summary>
+	/// Maps the 14 active OVR visemes (skipping index 0 = <c>viseme_sil</c>) into low-to-high acoustic frequency order:
+	/// <c>ou, oh, PP, nn, aa, RR, E, ih, kk, DD, CH, FF, TH, SS</c>, or raw OVR order <c>1..14</c> when
+	/// <paramref name="phoneticOrder"/> is false. Returns the sum of active band weights.
+	/// </summary>
+	public static float PopulateAcousticBands( float[] bands, float[] visemes, int visemeCount, bool phoneticOrder )
+	{
+		if ( bands is null || bands.Length < AcousticBandCount ) return 0f;
+		if ( visemes is null || visemeCount < 15 )
+		{
+			for ( var i = 0; i < AcousticBandCount; i++ ) bands[i] = 0f;
+			return 0f;
+		}
+
+		var total = 0f;
+		for ( var b = 0; b < AcousticBandCount; b++ )
+		{
+			var idx = phoneticOrder ? AcousticVisemeIndex( b ) : (b + 1);
+			var v = visemes[idx];
+			if ( float.IsNaN( v ) || v < 0f ) v = 0f;
+			else if ( v > 1f ) v = 1f;
+			bands[b] = v;
+			total += v;
+		}
+
+		return total;
+	}
+
+	/// <summary>
+	/// Evaluates the 14-band acoustic formant response at normalized spectrum position <paramref name="u"/> in [0, 1]
+	/// from raw OVR 15-viseme weights (low vowels left, sibilants right).
 	/// </summary>
 	public static float SamplePhoneticFormant( float u, float[] visemes, int count )
 	{
-		if ( visemes is null || count < 15 ) return SampleLinearFormant( u, visemes, count );
+		if ( visemes is null || count < 15 ) return 0f;
+		var pos = ClampRange( u, 0f, 1f ) * (AcousticBandCount - 1);
+		var peak = 0f;
+		var overlap = 0f;
+		for ( var b = 0; b < AcousticBandCount; b++ )
+		{
+			var v = visemes[AcousticVisemeIndex( b )];
+			if ( v <= 0.002f || float.IsNaN( v ) ) continue;
+			var d = pos - b;
+			var d2 = d * d;
+			if ( d2 > 6.25f ) continue;
+			var contrib = v * MathF.Exp( -d2 * 1.25f );
+			if ( contrib > peak ) peak = contrib;
+			overlap += contrib;
+		}
 
-		var b0 = MathF.Max( visemes[10], MathF.Max( visemes[13], visemes[14] ) );
-		var b1 = MathF.Max( visemes[11], visemes[12] );
-		var b2 = MathF.Max( visemes[1], MathF.Max( visemes[8], visemes[9] ) );
-		var b3 = MathF.Max( visemes[4], visemes[5] );
-		var b4 = MathF.Max( visemes[2], MathF.Max( visemes[3], MathF.Max( visemes[6], visemes[7] ) ) );
-
-		var pos = ClampRange( u, 0f, 1f ) * 4f;
-		var seg = (int)pos;
-		var f = pos - seg;
-		if ( seg <= 0 ) return b0 + (b1 - b0) * f;
-		if ( seg == 1 ) return b1 + (b2 - b1) * f;
-		if ( seg == 2 ) return b2 + (b3 - b2) * f;
-		if ( seg == 3 ) return b3 + (b4 - b3) * f;
-		return b4;
+		var combined = peak + (overlap - peak) * 0.18f;
+		return ClampRange( combined, 0f, 1f );
 	}
 
-	static float SampleLinearFormant( float u, float[] visemes, int count )
+	static float SampleAcousticKernel( float u, float[] bands, int bandCount )
 	{
-		if ( visemes is null || count <= 0 ) return 0f;
-		var vPos = ClampRange( u, 0f, 1f ) * (count - 1);
-		var v0 = (int)vPos;
-		var v1 = v0 + 1 < count ? v0 + 1 : v0;
-		var vf = vPos - v0;
-		var w0 = visemes[v0];
-		var w1 = visemes[v1];
-		return w0 + (w1 - w0) * vf;
+		if ( bands is null || bandCount <= 1 ) return 0f;
+		var pos = ClampRange( u, 0f, 1f ) * (bandCount - 1);
+		var peak = 0f;
+		var overlap = 0f;
+		for ( var b = 0; b < bandCount; b++ )
+		{
+			var v = bands[b];
+			if ( v <= 0.002f ) continue;
+			var d = pos - b;
+			var d2 = d * d;
+			if ( d2 > 6.25f ) continue;
+			var contrib = v * MathF.Exp( -d2 * 1.25f );
+			if ( contrib > peak ) peak = contrib;
+			overlap += contrib;
+		}
+
+		var combined = peak + (overlap - peak) * 0.18f;
+		return ClampRange( combined, 0f, 1f );
+	}
+
+	static int AcousticVisemeIndex( int band )
+	{
+		switch ( band )
+		{
+			case 0: return 14;  // ou (~300-700 Hz)
+			case 1: return 13;  // oh (~500-900 Hz)
+			case 2: return 1;   // PP (~250-600 Hz bilabial)
+			case 3: return 8;   // nn (~300-1000 Hz nasal)
+			case 4: return 10;  // aa (~750-1150 Hz open vowel)
+			case 5: return 9;   // RR (~1100-1600 Hz rhotic)
+			case 6: return 11;  // E  (~1600-2000 Hz front-mid)
+			case 7: return 12;  // ih (~2000-2500 Hz bright vowel)
+			case 8: return 5;   // kk (~1800-2800 Hz velar stop)
+			case 9: return 4;   // DD (~2500-3800 Hz alveolar stop)
+			case 10: return 6;  // CH (~3200-5000 Hz sh/ch)
+			case 11: return 2;  // FF (~4500-6500 Hz f/v)
+			case 12: return 3;  // TH (~5500-7500 Hz th)
+			default: return 7;  // SS (~6500-9500 Hz sibilant)
+		}
 	}
 
 	static float ClampRange( float v, float min, float max )

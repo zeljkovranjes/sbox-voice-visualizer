@@ -1,6 +1,6 @@
 /// <summary>
-/// Deterministic speech-like amplitude, 15-viseme, laughter, and stereo pan generator for testing the visualizer look
-/// via <c>/voicevis_demo</c> without needing an active microphone.
+/// Deterministic speech-like amplitude, realistic 15-viseme syllable phoneme, laughter, and stereo pan generator for
+/// testing the visualizer via <c>/voicevis_demo</c> without needing an active microphone.
 /// </summary>
 public sealed class VoiceVisualizerDemoSignal
 {
@@ -11,7 +11,7 @@ public sealed class VoiceVisualizerDemoSignal
 	public float LaughterScore { get; private set; }
 	public float StereoPan { get; private set; }
 
-	/// <summary>Evaluates a lively speech-like envelope at <paramref name="timeSeconds"/> in [0, 1].</summary>
+	/// <summary>Evaluates a lively speech-like envelope and discrete syllable phonemes at <paramref name="timeSeconds"/>.</summary>
 	public float Sample( float timeSeconds )
 	{
 		var phrase = 0.5f + 0.5f * MathF.Sin( timeSeconds * 1.35f );
@@ -31,20 +31,56 @@ public sealed class VoiceVisualizerDemoSignal
 		// Gentle stereo pan sweep so directional cues can be observed in demo mode
 		StereoPan = MathF.Sin( timeSeconds * 0.75f ) * 0.75f;
 
-		// Synthetic moving vowel/consonant formants across the 15 visemes
-		var centerA = (0.5f + 0.5f * MathF.Sin( timeSeconds * 2.7f )) * (VisemeCount - 1);
-		var centerB = (0.5f + 0.5f * MathF.Cos( timeSeconds * 4.1f + 1.1f )) * (VisemeCount - 1);
-		for ( var i = 0; i < VisemeCount; i++ )
-		{
-			var dA = i - centerA;
-			var dB = i - centerB;
-			var peakA = MathF.Exp( -(dA * dA) * 0.22f );
-			var peakB = MathF.Exp( -(dB * dB) * 0.18f );
-			var value = amplitude * (peakA * 0.7f + peakB * 0.5f);
-			if ( value > 1f ) value = 1f;
-			_visemes[i] = value;
-		}
+		for ( var i = 0; i < VisemeCount; i++ ) _visemes[i] = 0f;
+		_visemes[0] = 1f - amplitude; // viseme_sil
+		if ( amplitude <= 0.01f ) return 0f;
+
+		// Step through distinct spoken phonemes (vowels, stops, sibilants) so individual EQ bands jump realistically
+		var stepFloat = timeSeconds * 4.6f;
+		var step = (int)MathF.Floor( stepFloat );
+		var frac = stepFloat - step;
+		var primaryIdx = DemoPhoneme( step );
+		var nextIdx = DemoPhoneme( step + 1 );
+		var secondaryIdx = DemoPhoneme( step + 5 );
+
+		// Smooth crossfade near syllable boundary
+		var nextBlend = frac > 0.72f ? (frac - 0.72f) / 0.28f : 0f;
+		var primaryWeight = amplitude * (0.78f * (1f - nextBlend));
+		var nextWeight = amplitude * (0.78f * nextBlend);
+		var secondaryWeight = amplitude * (0.32f * (0.5f + 0.5f * MathF.Sin( timeSeconds * 9.2f )));
+
+		AddWeight( primaryIdx, primaryWeight );
+		AddWeight( nextIdx, nextWeight );
+		AddWeight( secondaryIdx, secondaryWeight );
 
 		return amplitude;
+	}
+
+	void AddWeight( int idx, float amount )
+	{
+		if ( idx <= 0 || idx >= VisemeCount || amount <= 0f ) return;
+		var v = _visemes[idx] + amount;
+		_visemes[idx] = v > 1f ? 1f : v;
+	}
+
+	static int DemoPhoneme( int step )
+	{
+		var m = step % 12;
+		if ( m < 0 ) m += 12;
+		switch ( m )
+		{
+			case 0: return 10; // aa
+			case 1: return 7;  // SS
+			case 2: return 14; // ou
+			case 3: return 4;  // DD
+			case 4: return 11; // E
+			case 5: return 6;  // CH
+			case 6: return 13; // oh
+			case 7: return 5;  // kk
+			case 8: return 12; // ih
+			case 9: return 2;  // FF
+			case 10: return 1; // PP
+			default: return 9; // RR
+		}
 	}
 }

@@ -7,7 +7,6 @@ public static class VoiceVisualizerPalette
 {
 	// Superuser dark neutral palette (matches SuperuserPalette.scss: $bg-window #121316, $bg-well #1c1d21, $text #ececee)
 	public static Color SurfaceWindow() => new Color( 18f / 255f, 19f / 255f, 22f / 255f, 0.94f );
-	public static Color SurfaceWorldBar() => new Color( 18f / 255f, 19f / 255f, 22f / 255f, 0.88f );
 	public static Color SurfaceWell() => new Color( 12f / 255f, 13f / 255f, 16f / 255f, 1.0f );
 	public static Color SurfaceAvatarWell() => new Color( 28f / 255f, 29f / 255f, 33f / 255f, 1.0f );
 	public static Color LineOutline() => new Color( 1f, 1f, 1f, 0.09f );

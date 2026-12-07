@@ -1,4 +1,4 @@
-/// <summary>Engine-free tests for <see cref="VoiceVisualizerWaveform"/> phonetic visemes, laughter, spatial pan, peak-hold, and demo signal.</summary>
+/// <summary>Engine-free tests for <see cref="VoiceVisualizerWaveform"/> band-isolated EQ mode, halftone wave mode, phonetic visemes, laughter, peak-hold, and demo signal.</summary>
 public static class VoiceVisualizerWaveformTests
 {
 	public static List<string> Run()
@@ -7,18 +7,22 @@ public static class VoiceVisualizerWaveformTests
 		var wf = new VoiceVisualizerWaveform();
 		var demo = new VoiceVisualizerDemoSignal();
 
-		// Silence stays quiet
-		for ( var i = 0; i < 10; i++ ) wf.Update( 0f, null, 0f, 1f, 0f, 1.4f, 0.033f, 28, true, true, true, true );
-		if ( wf.PeakLevel != 0f ) fail.Add( $"silence produced non-zero PeakLevel {wf.PeakLevel}" );
+		// Silence stays quiet in both modes
+		for ( var i = 0; i < 10; i++ ) wf.Update( 0f, null, 0f, 1f, 0f, 1.4f, 0.033f, 28, false, true, true, true, true );
+		if ( wf.PeakLevel != 0f ) fail.Add( $"silence produced non-zero PeakLevel {wf.PeakLevel} (wave)" );
 
-		// Demo signal drives expressive bounded column levels
+		for ( var i = 0; i < 10; i++ ) wf.Update( 0f, null, 0f, 1f, 0f, 1.4f, 0.033f, 28, true, true, true, true, true );
+		if ( wf.PeakLevel != 0f ) fail.Add( $"silence produced non-zero PeakLevel {wf.PeakLevel} (bars)" );
+
+		// Demo signal drives expressive bounded column levels in halftone wave mode
 		var t = 0f;
 		for ( var i = 0; i < 45; i++ )
 		{
 			t += 0.033f;
 			var amp = demo.Sample( t );
-			wf.Update( amp, demo.Visemes, demo.LaughterScore, 1f, demo.StereoPan, 1.4f, 0.033f, 28, true, true, true, true );
+			wf.Update( amp, demo.Visemes, demo.LaughterScore, 1f, demo.StereoPan, 1.4f, 0.033f, 28, false, true, true, true, true );
 		}
+
 		if ( wf.PeakLevel <= 0.25f ) fail.Add( $"expected lively demo peak > 0.25, got {wf.PeakLevel}" );
 		for ( var c = 0; c < wf.Columns; c++ )
 		{
@@ -26,31 +30,62 @@ public static class VoiceVisualizerWaveformTests
 			if ( v < 0f || v > 1f ) fail.Add( $"column {c} out of [0,1]: {v}" );
 		}
 
-		// Peak hold stays above falling level immediately after loudness drops
-		var peakBefore = wf.ColumnPeak( 4 );
-		wf.Update( 0f, null, 0f, 1f, 0f, 1.4f, 0.05f, 28, true, true, true, true );
-		if ( wf.ColumnPeak( 4 ) < wf.ColumnLevel( 4 ) )
+		// Peak hold stays steady during PeakHoldDuration (0.14s) after a fresh spike, then decays cleanly
+		var wfPeak = new VoiceVisualizerWaveform();
+		for ( var i = 0; i < 12; i++ ) wfPeak.Update( 0.8f, null, 0f, 1f, 0f, 1.4f, 0.016f, 28, false, true, true, false, true );
+		var peakBefore = wfPeak.ColumnPeak( 4 );
+		if ( peakBefore <= 0.35f ) fail.Add( $"expected spike peak > 0.35, got {peakBefore}" );
+		wfPeak.Update( 0f, null, 0f, 1f, 0f, 1.4f, 0.05f, 28, false, true, true, false, true );
+		if ( wfPeak.ColumnPeak( 4 ) < wfPeak.ColumnLevel( 4 ) )
 			fail.Add( "peak-hold should stay at or above falling column level" );
-		if ( peakBefore > 0.1f && wf.ColumnPeak( 4 ) < peakBefore * 0.9f )
-			fail.Add( "peak-hold should hold steady during initial hold duration" );
+		if ( wfPeak.ColumnPeak( 4 ) < peakBefore - 0.001f )
+			fail.Add( $"peak-hold should hold steady during initial hold duration (before={peakBefore}, after={wfPeak.ColumnPeak( 4 )})" );
+		for ( var i = 0; i < 10; i++ ) wfPeak.Update( 0f, null, 0f, 1f, 0f, 1.4f, 0.04f, 28, false, true, true, false, true );
+		if ( wfPeak.ColumnPeak( 4 ) >= peakBefore )
+			fail.Add( "peak-hold should decay after hold duration expires" );
 
-		// Phonetic viseme mapping: open vowel (index 10 = aa) energizes left side more than right side
+		// Band-isolated EQ mode (bars): pure low vowel 'ou' (index 14) spikes left bars while right bars stay low
+		var eqVowel = new VoiceVisualizerWaveform();
+		var ouVisemes = new float[15];
+		ouVisemes[14] = 0.9f;
+		for ( var i = 0; i < 15; i++ ) eqVowel.Update( 0.6f, ouVisemes, 0f, 1f, 0f, 1.4f, 0.016f, 28, true, true, true, false, true );
+		if ( eqVowel.ColumnLevel( 0 ) <= 0.55f )
+			fail.Add( $"EQ mode 'ou' should spike left column > 0.55, got {eqVowel.ColumnLevel( 0 )}" );
+		if ( eqVowel.ColumnLevel( 27 ) >= 0.08f )
+			fail.Add( $"EQ mode 'ou' should keep far-right column < 0.08, got {eqVowel.ColumnLevel( 27 )}" );
+
+		// Band-isolated EQ mode (bars): pure sibilant 'SS' (index 7) spikes far-right bars while left bars stay low
+		var eqSib = new VoiceVisualizerWaveform();
+		var ssVisemes = new float[15];
+		ssVisemes[7] = 0.9f;
+		for ( var i = 0; i < 15; i++ ) eqSib.Update( 0.6f, ssVisemes, 0f, 1f, 0f, 1.4f, 0.016f, 28, true, true, true, false, true );
+		if ( eqSib.ColumnLevel( 27 ) <= 0.55f )
+			fail.Add( $"EQ mode 'SS' should spike far-right column > 0.55, got {eqSib.ColumnLevel( 27 )}" );
+		if ( eqSib.ColumnLevel( 0 ) >= 0.08f )
+			fail.Add( $"EQ mode 'SS' should keep far-left column < 0.08, got {eqSib.ColumnLevel( 0 )}" );
+
+		// Band-isolated EQ mode (bars): mid vowel 'E' (index 11) peaks in center higher than both ends
+		var eqMid = new VoiceVisualizerWaveform();
+		var eVisemes = new float[15];
+		eVisemes[11] = 0.9f;
+		for ( var i = 0; i < 15; i++ ) eqMid.Update( 0.6f, eVisemes, 0f, 1f, 0f, 1.4f, 0.016f, 28, true, true, true, false, true );
+		if ( eqMid.ColumnLevel( 12 ) <= 0.50f || eqMid.ColumnLevel( 0 ) >= 0.08f || eqMid.ColumnLevel( 27 ) >= 0.08f )
+			fail.Add( $"EQ mode 'E' should isolate mid band (left={eqMid.ColumnLevel( 0 )}, mid={eqMid.ColumnLevel( 12 )}, right={eqMid.ColumnLevel( 27 )})" );
+
+		// Phonetic formant helper: vowel aa maps left, sibilant SS maps right
 		var vowelVisemes = new float[15];
 		vowelVisemes[10] = 1f;
-		var leftVowel = VoiceVisualizerWaveform.SamplePhoneticFormant( 0.0f, vowelVisemes, 15 );
-		var rightVowel = VoiceVisualizerWaveform.SamplePhoneticFormant( 1.0f, vowelVisemes, 15 );
-		if ( leftVowel <= rightVowel ) fail.Add( "phonetic vowel aa should map higher on left than right" );
+		if ( VoiceVisualizerWaveform.SamplePhoneticFormant( 0.31f, vowelVisemes, 15 ) <= VoiceVisualizerWaveform.SamplePhoneticFormant( 1.0f, vowelVisemes, 15 ) )
+			fail.Add( "phonetic vowel aa should map higher on left-mid than far right" );
 
-		// Sibilant (index 7 = SS) energizes right side more than left side
 		var sibVisemes = new float[15];
 		sibVisemes[7] = 1f;
-		var leftSib = VoiceVisualizerWaveform.SamplePhoneticFormant( 0.0f, sibVisemes, 15 );
-		var rightSib = VoiceVisualizerWaveform.SamplePhoneticFormant( 1.0f, sibVisemes, 15 );
-		if ( rightSib <= leftSib ) fail.Add( "phonetic sibilant SS should map higher on right than left" );
+		if ( VoiceVisualizerWaveform.SamplePhoneticFormant( 1.0f, sibVisemes, 15 ) <= VoiceVisualizerWaveform.SamplePhoneticFormant( 0.0f, sibVisemes, 15 ) )
+			fail.Add( "phonetic sibilant SS should map higher on right than left" );
 
 		// Laughter shimmer tracks laughterScore when enabled
 		var wfLaugh = new VoiceVisualizerWaveform();
-		for ( var i = 0; i < 15; i++ ) wfLaugh.Update( 0.4f, null, 0.9f, 1f, 0f, 1.4f, 0.033f, 28, true, true, true, true );
+		for ( var i = 0; i < 15; i++ ) wfLaugh.Update( 0.4f, null, 0.9f, 1f, 0f, 1.4f, 0.033f, 28, true, true, true, true, true );
 		if ( wfLaugh.LaughterIntensity <= 0.4f ) fail.Add( $"expected LaughterIntensity > 0.4, got {wfLaugh.LaughterIntensity}" );
 
 		// Reset clears state

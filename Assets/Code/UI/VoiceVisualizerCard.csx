@@ -163,6 +163,7 @@ public sealed class VoiceVisualizerCard
 			config.Sensitivity,
 			dt,
 			effectiveCols,
+			isBars,
 			config.PhoneticVisemes,
 			config.LaughterShimmer,
 			config.SpatialAudio,
@@ -174,7 +175,7 @@ public sealed class VoiceVisualizerCard
 
 		if ( redraw || canvasChanged || newlyShown )
 		{
-			_renderer.Render( _waveform, config.Style, effectiveCols, config.HalfRows, config.PeakHold, micLiveSilent, now );
+			_renderer.Render( _waveform, config.Style, effectiveCols, config.HalfRows, config.PeakHold, micLiveSilent, true, now );
 		}
 	}
 

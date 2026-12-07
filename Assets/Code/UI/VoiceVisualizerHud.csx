@@ -7,7 +7,9 @@
 public sealed class VoiceVisualizerHud : PanelComponent
 {
 	public const string ObjectName = "Voice Visualizer HUD";
-	const float RedrawIntervalSeconds = 1f / 30f;
+	const float FastRedrawIntervalSeconds = 1f / 60f;
+	const float CrowdRedrawIntervalSeconds = 1f / 30f;
+	const int CrowdSpeakerThreshold = 5;
 
 	Sandbox.UI.Panel _worldLayer;
 	Sandbox.UI.Panel _stack;
@@ -91,16 +93,18 @@ public sealed class VoiceVisualizerHud : PanelComponent
 			return;
 		}
 
+		var redrawInterval = speakers.Count >= CrowdSpeakerThreshold ? CrowdRedrawIntervalSeconds : FastRedrawIntervalSeconds;
+
 		if ( !_stackVisible )
 		{
 			_stackVisible = true;
 			_stack.Style.Display = DisplayMode.Flex;
 			// Force immediate redraw on the first frame someone starts talking
-			_redrawAccum = RedrawIntervalSeconds;
+			_redrawAccum = redrawInterval;
 		}
 
 		_redrawAccum += Time.Delta;
-		var redraw = _redrawAccum >= RedrawIntervalSeconds;
+		var redraw = _redrawAccum >= redrawInterval;
 		if ( redraw )
 		{
 			_redrawAccum = 0f;
