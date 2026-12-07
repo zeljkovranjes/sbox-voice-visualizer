@@ -22,8 +22,8 @@ $ dotnet run --project Tools/VoiceVisualizerTests
 ## Features
 
 - **Halftone dot-matrix waveform:** renders a vertically mirrored grid of circles per speaker whose outer tip dots taper down with column energy, driven by live voice amplitude and lipsync visemes.
-- **Superuser dark styling:** uses Superuser's `#121316` surface, `#0c0d10` visualizer well, sharp corners, 20px Steam avatars, and clipped names so speaker cards match the admin UI.
-- **Default HUD replacement:** hides Sandbox's built-in voice list while enabled and restores it if turned off, while respecting `SandboxVoice` mutes and gags.
+- **Sandbox dimensions, Superuser styling:** matches Sandbox's `230x38px` voice row with a `26px` Steam avatar and clipped name on Superuser's `#121316` dark surface and `#0c0d10` visualizer well.
+- **Default HUD replacement:** hides Sandbox's built-in voice list while enabled, stacks in the same bottom-right slot above vitals, respects HUD visibility and `SandboxVoice` mutes, and restores the default list if disabled.
 - **Standalone or Superuser module:** works without Superuser using defaults; when Superuser is present, Superuser discovers `VoiceVisualizerSuperuserModule` automatically and exposes its settings, presets, permissions, and commands.
 
 <br>

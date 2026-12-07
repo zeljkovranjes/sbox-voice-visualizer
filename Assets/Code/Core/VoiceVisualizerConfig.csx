@@ -8,12 +8,11 @@ public sealed class VoiceVisualizerConfig
 {
 	public const int MinColumns = 16;
 	public const int MaxColumns = 48;
-	public const int DefaultColumns = 32;
+	public const int DefaultColumns = 28;
 
 	public const int MinRows = 6;
-	public const int MaxRows = 18;
-	public const int DefaultRows = 12;
-
+	public const int MaxRows = 16;
+	public const int DefaultRows = 8;
 	public const float MinSensitivity = 0.4f;
 	public const float MaxSensitivity = 4.0f;
 	public const float DefaultSensitivity = 1.4f;
@@ -92,14 +91,14 @@ public sealed class VoiceVisualizerConfig
 		var key = (preset ?? "").Trim().ToLowerInvariant();
 		if ( key == "compact" )
 		{
-			Columns = 24;
-			Rows = 8;
-			Scale = 0.85f;
+			Columns = 22;
+			Rows = 6;
+			Scale = 0.9f;
 		}
 		else if ( key == "studio" )
 		{
-			Columns = 44;
-			Rows = 16;
+			Columns = 36;
+			Rows = 10;
 			Scale = 1.15f;
 		}
 		else if ( key == "standard" )

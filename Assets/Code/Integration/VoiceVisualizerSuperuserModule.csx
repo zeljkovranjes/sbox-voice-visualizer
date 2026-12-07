@@ -44,11 +44,11 @@ public sealed class VoiceVisualizerSuperuserModule : SuperuserModule
 		Superuser.Setting( KeyShowAvatars, "bool", "true", 0, 0, "", "Display", "",
 			"Show avatars", "Display each speaker's Steam avatar on their card.", false );
 
-		Superuser.Setting( KeyColumns, "integer", "32", VoiceVisualizerConfig.MinColumns, VoiceVisualizerConfig.MaxColumns, "", "Waveform", "",
+		Superuser.Setting( KeyColumns, "integer", "28", VoiceVisualizerConfig.MinColumns, VoiceVisualizerConfig.MaxColumns, "", "Waveform", "",
 			"Columns", "Number of horizontal halftone dot columns per card.", false );
 		Superuser.Setting( KeySensitivity, "number", "1.4", VoiceVisualizerConfig.MinSensitivity, VoiceVisualizerConfig.MaxSensitivity, "", "Waveform", "",
 			"Sensitivity", "Amplitude gain applied to incoming voice levels.", false );
-		Superuser.Setting( KeyRows, "integer", "12", VoiceVisualizerConfig.MinRows, VoiceVisualizerConfig.MaxRows, "", "Waveform", "",
+		Superuser.Setting( KeyRows, "integer", "8", VoiceVisualizerConfig.MinRows, VoiceVisualizerConfig.MaxRows, "", "Waveform", "",
 			"Vertical rows", "Maximum mirrored dot count from bottom to top at peak volume.", true );
 		Superuser.Setting( KeyScale, "number", "1.0", VoiceVisualizerConfig.MinScale, VoiceVisualizerConfig.MaxScale, "", "Waveform", "",
 			"Card scale", "Overall size multiplier for speaker cards.", true );
@@ -56,18 +56,17 @@ public sealed class VoiceVisualizerSuperuserModule : SuperuserModule
 			"Hold seconds", "How long a speaker card stays visible after voice input pauses.", true );
 
 		// Built-in density presets
-		Superuser.SettingPreset( "compact", KeyColumns, "24" );
-		Superuser.SettingPreset( "compact", KeyRows, "8" );
-		Superuser.SettingPreset( "compact", KeyScale, "0.85" );
+		Superuser.SettingPreset( "compact", KeyColumns, "22" );
+		Superuser.SettingPreset( "compact", KeyRows, "6" );
+		Superuser.SettingPreset( "compact", KeyScale, "0.9" );
 
-		Superuser.SettingPreset( "standard", KeyColumns, "32" );
-		Superuser.SettingPreset( "standard", KeyRows, "12" );
+		Superuser.SettingPreset( "standard", KeyColumns, "28" );
+		Superuser.SettingPreset( "standard", KeyRows, "8" );
 		Superuser.SettingPreset( "standard", KeyScale, "1.0" );
 
-		Superuser.SettingPreset( "studio", KeyColumns, "44" );
-		Superuser.SettingPreset( "studio", KeyRows, "16" );
+		Superuser.SettingPreset( "studio", KeyColumns, "36" );
+		Superuser.SettingPreset( "studio", KeyRows, "10" );
 		Superuser.SettingPreset( "studio", KeyScale, "1.15" );
-
 		Superuser.Command( new SuperuserCommandDescriptor( "voicevis", PermUse,
 			"Show the voice visualizer's current settings and active speaker count.", SuperuserExecutionPolicy.ReadOnly ) );
 
@@ -160,7 +159,9 @@ public sealed class VoiceVisualizerSuperuserModule : SuperuserModule
 		}
 
 		var label = caller is not null && !string.IsNullOrWhiteSpace( caller.DisplayName ) ? caller.DisplayName : "Voice Preview";
-		net.StartDemo( seconds, label );
+		ulong steamId = 0UL;
+		if ( caller is not null ) steamId = caller.SteamId;
+		net.StartDemo( seconds, label, steamId );
 		Superuser.Reply( $"Running voice visualizer preview for {seconds:0}s." );
 	}
 

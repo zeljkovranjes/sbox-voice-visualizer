@@ -10,8 +10,8 @@ public sealed class VoiceVisualizerNet : Component
 	[Sync( SyncFlags.FromHost )] public string ConfigJson { get; set; } = "";
 	[Sync( SyncFlags.FromHost )] public float DemoRemaining { get; set; }
 	[Sync( SyncFlags.FromHost )] public string DemoSpeakerName { get; set; } = "";
+	[Sync( SyncFlags.FromHost )] public ulong DemoSteamId { get; set; }
 	[Sync( SyncFlags.FromHost )] public bool ManagedBySuperuser { get; set; }
-
 	string _cachedJson;
 	VoiceVisualizerConfig _cachedConfig = new VoiceVisualizerConfig();
 
@@ -71,15 +71,15 @@ public sealed class VoiceVisualizerNet : Component
 	}
 
 	/// <summary>Host only: starts a synthetic vocal preview on all clients for <paramref name="seconds"/>.</summary>
-	public void StartDemo( float seconds, string speakerName )
+	public void StartDemo( float seconds, string speakerName, ulong steamId )
 	{
 		if ( !IsHostMachine() ) return;
 		if ( seconds < 0f ) seconds = 0f;
 		if ( seconds > 30f ) seconds = 30f;
 		DemoRemaining = seconds;
 		DemoSpeakerName = string.IsNullOrWhiteSpace( speakerName ) ? "Voice Preview" : speakerName.Trim();
+		DemoSteamId = steamId;
 	}
-
 	/// <summary>Host only: stops any active synthetic vocal preview.</summary>
 	public void StopDemo()
 	{

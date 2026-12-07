@@ -5,9 +5,9 @@
 /// </summary>
 public sealed class VoiceVisualizerBitmapRenderer
 {
-	public const int CanvasWidth = 320;
-	public const int CanvasHeight = 112;
-	const float CanvasPadding = 4f;
+	public const int CanvasWidth = 260;
+	public const int CanvasHeight = 75;
+	const float CanvasPadding = 2.5f;
 
 	Bitmap _bitmap;
 	Texture _texture;

@@ -1,14 +1,12 @@
 /// <summary>
-/// Client-side HUD overlay hosting pooled <see cref="VoiceVisualizerCard"/> instances for every active speaker.
-/// Costs near zero when nobody is talking: no bitmaps render and the stack panel stays hidden.
+/// Client-side HUD overlay hosting pooled <see cref="VoiceVisualizerCard"/> rows for every active speaker.
+/// Matches Sandbox's built-in <c>Voices</c> HUD placement (right deadzone margin, stacked above vitals, 4px gap) and
+/// respects <c>Hud.IsVisible( HudElement.Voices )</c>. Costs near zero when nobody is talking.
 /// </summary>
 public sealed class VoiceVisualizerHud : PanelComponent
 {
 	public const string ObjectName = "Voice Visualizer HUD";
 	const float RedrawIntervalSeconds = 1f / 30f;
-	const float MarginHorizontal = 24f;
-	const float MarginTop = 24f;
-	const float MarginBottom = 112f; // Clears Sandbox's bottom-right vitals/ammo cluster
 
 	Sandbox.UI.Panel _stack;
 	List<VoiceVisualizerCard> _cards = new List<VoiceVisualizerCard>();
@@ -16,6 +14,7 @@ public sealed class VoiceVisualizerHud : PanelComponent
 	VoiceVisualizerConfig _fallbackConfig = new VoiceVisualizerConfig();
 
 	string _appliedPosition = "";
+	float _appliedStackBottom = -1f;
 	bool _stackVisible;
 	float _redrawAccum;
 
@@ -51,7 +50,7 @@ public sealed class VoiceVisualizerHud : PanelComponent
 		_stack = root.AddChild<Sandbox.UI.Panel>();
 		_stack.Style.Position = PositionMode.Absolute;
 		_stack.Style.PointerEvents = PointerEvents.None;
-		_stack.Style.Gap = Length.Pixels( 8f );
+		_stack.Style.Gap = Length.Pixels( 4f );
 		_stack.Style.Display = DisplayMode.None;
 	}
 
@@ -64,7 +63,7 @@ public sealed class VoiceVisualizerHud : PanelComponent
 
 		_feed.SyncDefaultHud( Scene, config );
 
-		if ( !config.Enabled )
+		if ( !config.Enabled || !Hud.IsVisible( HudElement.Voices ) )
 		{
 			HideAll();
 			return;
@@ -139,17 +138,32 @@ public sealed class VoiceVisualizerHud : PanelComponent
 	void ApplyPosition( string position )
 	{
 		var normalized = VoiceVisualizerConfig.NormalizePosition( position );
-		if ( normalized == _appliedPosition ) return;
-		_appliedPosition = normalized;
-
 		var isBottom = normalized == VoiceVisualizerConfig.PositionBottomRight || normalized == VoiceVisualizerConfig.PositionBottomLeft;
-		var isRight = normalized == VoiceVisualizerConfig.PositionBottomRight || normalized == VoiceVisualizerConfig.PositionTopRight;
 
-		_stack.Style.Left = isRight ? null : Length.Pixels( MarginHorizontal );
-		_stack.Style.Right = isRight ? Length.Pixels( MarginHorizontal ) : null;
-		_stack.Style.Top = isBottom ? null : Length.Pixels( MarginTop );
-		_stack.Style.Bottom = isBottom ? Length.Pixels( MarginBottom ) : null;
-		_stack.Style.FlexDirection = isBottom ? FlexDirection.ColumnReverse : FlexDirection.Column;
-		_stack.Style.AlignItems = isRight ? Align.FlexEnd : Align.FlexStart;
+		if ( normalized != _appliedPosition )
+		{
+			_appliedPosition = normalized;
+			_appliedStackBottom = -1f;
+
+			var isRight = normalized == VoiceVisualizerConfig.PositionBottomRight || normalized == VoiceVisualizerConfig.PositionTopRight;
+			var margin = Hud.MarginLength;
+
+			_stack.Style.Left = isRight ? null : margin;
+			_stack.Style.Right = isRight ? margin : null;
+			_stack.Style.Top = isBottom ? null : margin;
+			if ( !isBottom ) _stack.Style.Bottom = null;
+			_stack.Style.FlexDirection = isBottom ? FlexDirection.ColumnReverse : FlexDirection.Column;
+			_stack.Style.AlignItems = isRight ? Align.FlexEnd : Align.FlexStart;
+		}
+
+		if ( isBottom )
+		{
+			var bottomPx = Hud.StackBottom * Panel.ScaleFromScreen;
+			if ( MathF.Abs( bottomPx - _appliedStackBottom ) > 0.5f )
+			{
+				_appliedStackBottom = bottomPx;
+				_stack.Style.Bottom = Length.Pixels( bottomPx );
+			}
+		}
 	}
 }

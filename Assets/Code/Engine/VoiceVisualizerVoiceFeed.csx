@@ -59,7 +59,7 @@ public sealed class VoiceVisualizerVoiceFeed
 		if ( net is not null && net.IsValid() && net.DemoRemaining > 0f && used < MaxSpeakers )
 		{
 			var sample = _pool[used];
-			sample.SteamId = 0UL;
+			sample.SteamId = net.DemoSteamId;
 			sample.DisplayName = string.IsNullOrWhiteSpace( net.DemoSpeakerName ) ? "Voice Preview" : net.DemoSpeakerName;
 			sample.Amplitude = _demo.Sample( RealTime.Now );
 			sample.Visemes = _demo.Visemes;

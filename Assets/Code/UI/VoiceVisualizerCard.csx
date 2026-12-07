@@ -1,22 +1,25 @@
 /// <summary>
-/// One pooled speaker card on the voice visualizer HUD: Superuser's dark neutral surface (<c>#121316</c> with subtle
-/// hairline outline, sharp corners), a 20px square Steam avatar, clipped speaker name, and the symmetrical halftone
-/// dot-matrix waveform image matching the vibrant pink-orange-yellow-lime-aqua gradient.
+/// One pooled speaker row on the voice visualizer HUD matching Sandbox's built-in voice row dimensions
+/// (<c>230x38px</c> with a <c>26px</c> Steam avatar), styled with Superuser's dark neutral surface (<c>#121316</c> and
+/// subtle hairline outline, sharp corners) and a symmetrical halftone dot-matrix waveform on the right.
 /// Styled in code so clients joining an editor-hosted game render identically without external stylesheets.
 /// </summary>
 public sealed class VoiceVisualizerCard
 {
-	const float BaseWellWidth = 224f;
-	const float BaseWellHeight = 78.4f; // Exact 320:112 aspect ratio -> perfect circles, zero stretching
-	const float BaseCardPaddingX = 10f;
-	const float BaseCardPaddingY = 8f;
-	const float BaseAvatarSize = 20f;
+	public const float BaseCardWidth = 230f;
+	public const float BaseCardHeight = 38f;
+	public const float BaseAvatarSize = 26f;
+	public const float BaseWellWidth = 104f;
+	public const float BaseWellHeight = 30f; // Exact 260:75 aspect ratio -> perfect circles, zero stretching
+	const float BasePadX = 4f;
+	const float BasePadY = 3f;
+	const float BaseGapAvatar = 7f;
+	const float BaseGapWell = 6f;
 
 	Sandbox.UI.Panel _card;
-	Sandbox.UI.Panel _header;
-	Sandbox.UI.Panel _avatar;
+	Sandbox.UI.Panel _avatarWrap;
+	Sandbox.UI.Image _avatarImage;
 	Sandbox.UI.Label _name;
-	Sandbox.UI.Label _badge;
 	Sandbox.UI.Panel _well;
 	Sandbox.UI.Image _canvas;
 
@@ -27,7 +30,6 @@ public sealed class VoiceVisualizerCard
 	bool _assignedDemo;
 	string _loadedAvatarId = "";
 	string _lastName = "";
-	string _lastBadge = "";
 	bool _visible;
 	bool _avatarShown = true;
 	float _appliedScale = -1f;
@@ -35,7 +37,8 @@ public sealed class VoiceVisualizerCard
 	public VoiceVisualizerCard( Sandbox.UI.Panel parent )
 	{
 		_card = parent.AddChild<Sandbox.UI.Panel>();
-		_card.Style.FlexDirection = FlexDirection.Column;
+		_card.Style.FlexDirection = FlexDirection.Row;
+		_card.Style.AlignItems = Align.Center;
 		_card.Style.FlexShrink = 0f;
 		_card.Style.BackgroundColor = VoiceVisualizerPalette.SurfaceWindow();
 		_card.Style.BorderWidth = Length.Pixels( 1f );
@@ -43,44 +46,32 @@ public sealed class VoiceVisualizerCard
 		_card.Style.PointerEvents = PointerEvents.None;
 		_card.Style.Display = DisplayMode.None;
 
-		_header = _card.AddChild<Sandbox.UI.Panel>();
-		_header.Style.FlexDirection = FlexDirection.Row;
-		_header.Style.AlignItems = Align.Center;
-		_header.Style.FlexShrink = 0f;
+		_avatarWrap = _card.AddChild<Sandbox.UI.Panel>();
+		_avatarWrap.Style.FlexShrink = 0f;
+		_avatarWrap.Style.BackgroundColor = VoiceVisualizerPalette.SurfaceAvatarWell();
+		_avatarWrap.Style.Overflow = OverflowMode.Hidden;
 
-		_avatar = _header.AddChild<Sandbox.UI.Panel>();
-		_avatar.Style.FlexShrink = 0f;
-		_avatar.Style.BackgroundColor = VoiceVisualizerPalette.SurfaceAvatarWell();
-		_avatar.Style.BackgroundSize = Length.Cover;
-		_avatar.Style.Set( "background-position", "center" );
-		_avatar.Style.MarginRight = Length.Pixels( 8f );
+		_avatarImage = _avatarWrap.AddChild<Sandbox.UI.Image>();
+		_avatarImage.Style.Width = Length.Percent( 100f );
+		_avatarImage.Style.Height = Length.Percent( 100f );
+		_avatarImage.Style.PointerEvents = PointerEvents.None;
 
-		_name = _header.AddChild( new Sandbox.UI.Label( "" ) );
+		_name = _card.AddChild( new Sandbox.UI.Label( "" ) );
 		_name.Style.FlexGrow = 1f;
 		_name.Style.FlexShrink = 1f;
 		_name.Style.MinWidth = Length.Pixels( 0f );
 		_name.Style.FontFamily = "Gothic A1";
+		_name.Style.FontWeight = 500;
 		_name.Style.FontColor = VoiceVisualizerPalette.TextPrimary();
 		_name.Style.WhiteSpace = WhiteSpace.NoWrap;
 		_name.Style.Overflow = OverflowMode.Hidden;
 		_name.Style.TextOverflow = TextOverflow.Ellipsis;
-
-		_badge = _header.AddChild( new Sandbox.UI.Label( "" ) );
-		_badge.Style.FlexShrink = 0f;
-		_badge.Style.FontFamily = "Roboto Mono";
-		_badge.Style.FontColor = VoiceVisualizerPalette.TextSecondary();
-		_badge.Style.TextTransform = TextTransform.Uppercase;
-		_badge.Style.LetterSpacing = Length.Pixels( 1f );
-		_badge.Style.MarginLeft = Length.Pixels( 8f );
-		_badge.Style.WhiteSpace = WhiteSpace.NoWrap;
-		_badge.Style.Display = DisplayMode.None;
 
 		_well = _card.AddChild<Sandbox.UI.Panel>();
 		_well.Style.FlexShrink = 0f;
 		_well.Style.BackgroundColor = VoiceVisualizerPalette.SurfaceWell();
 		_well.Style.AlignItems = Align.Center;
 		_well.Style.JustifyContent = Justify.Center;
-		_well.Style.MarginTop = Length.Pixels( 6f );
 
 		_canvas = _well.AddChild<Sandbox.UI.Image>();
 		_canvas.Texture = _renderer.Texture;
@@ -91,7 +82,7 @@ public sealed class VoiceVisualizerCard
 		ApplyScale( VoiceVisualizerConfig.DefaultScale );
 	}
 
-	/// <summary>Updates the card's speaker identity, advances its waveform, and optionally redraws its dot-matrix bitmap.</summary>
+	/// <summary>Updates the row's speaker identity, advances its waveform, and optionally redraws its dot-matrix bitmap.</summary>
 	public void UpdateSpeaker( VoiceVisualizerSpeakerSample sample, VoiceVisualizerConfig config, float dt, bool redraw )
 	{
 		if ( !_visible )
@@ -109,7 +100,7 @@ public sealed class VoiceVisualizerCard
 		}
 
 		ApplyScale( config.Scale );
-		UpdateHeader( sample, config.ShowAvatars );
+		UpdateSpeakerInfo( sample, config.ShowAvatars );
 
 		_waveform.Update( sample.Amplitude, sample.Visemes, config.Sensitivity, dt, config.Columns );
 
@@ -119,7 +110,7 @@ public sealed class VoiceVisualizerCard
 		}
 	}
 
-	/// <summary>Hides this pooled card when no speaker occupies it.</summary>
+	/// <summary>Hides this pooled row when no speaker occupies it.</summary>
 	public void Hide()
 	{
 		if ( !_visible ) return;
@@ -130,22 +121,29 @@ public sealed class VoiceVisualizerCard
 		_card.Style.Display = DisplayMode.None;
 	}
 
-	void UpdateHeader( VoiceVisualizerSpeakerSample sample, bool showAvatars )
+	void UpdateSpeakerInfo( VoiceVisualizerSpeakerSample sample, bool showAvatars )
 	{
-		var wantAvatar = showAvatars && !sample.IsDemo && sample.SteamId != 0UL;
+		var wantAvatar = showAvatars;
 		if ( wantAvatar != _avatarShown )
 		{
 			_avatarShown = wantAvatar;
-			_avatar.Style.Display = wantAvatar ? DisplayMode.Flex : DisplayMode.None;
+			_avatarWrap.Style.Display = wantAvatar ? DisplayMode.Flex : DisplayMode.None;
 		}
 
 		if ( wantAvatar )
 		{
-			var idText = sample.SteamId.ToString();
+			var idText = sample.SteamId != 0UL ? sample.SteamId.ToString() : "";
 			if ( idText != _loadedAvatarId )
 			{
 				_loadedAvatarId = idText;
-				_avatar.Style.SetBackgroundImage( "avatar:" + idText );
+				if ( idText == "" )
+				{
+					_avatarImage.Texture = null;
+				}
+				else
+				{
+					_avatarImage.SetTexture( "avatar:" + idText );
+				}
 			}
 		}
 
@@ -154,14 +152,6 @@ public sealed class VoiceVisualizerCard
 			_lastName = sample.DisplayName;
 			_name.Text = sample.DisplayName;
 		}
-
-		var badge = sample.IsDemo ? "DEMO" : sample.IsLocal ? "YOU" : "";
-		if ( badge != _lastBadge )
-		{
-			_lastBadge = badge;
-			_badge.Text = badge;
-			_badge.Style.Display = badge == "" ? DisplayMode.None : DisplayMode.Flex;
-		}
 	}
 
 	void ApplyScale( float scale )
@@ -169,26 +159,32 @@ public sealed class VoiceVisualizerCard
 		if ( MathF.Abs( scale - _appliedScale ) < 0.005f ) return;
 		_appliedScale = scale;
 
-		var padX = MathF.Round( BaseCardPaddingX * scale );
-		var padY = MathF.Round( BaseCardPaddingY * scale );
+		var cardW = MathF.Round( BaseCardWidth * scale );
+		var cardH = MathF.Round( BaseCardHeight * scale );
+		var padX = MathF.Round( BasePadX * scale );
+		var padY = MathF.Round( BasePadY * scale );
 		var avatar = MathF.Round( BaseAvatarSize * scale );
 		var wellW = MathF.Round( BaseWellWidth * scale );
 		var wellH = MathF.Round( BaseWellHeight * scale );
-		var cardW = wellW + padX * 2f;
+		var gapAvatar = MathF.Round( BaseGapAvatar * scale );
+		var gapWell = MathF.Round( BaseGapWell * scale );
 
 		_card.Style.Width = Length.Pixels( cardW );
+		_card.Style.Height = Length.Pixels( cardH );
 		_card.Style.PaddingLeft = Length.Pixels( padX );
 		_card.Style.PaddingRight = Length.Pixels( padX );
 		_card.Style.PaddingTop = Length.Pixels( padY );
 		_card.Style.PaddingBottom = Length.Pixels( padY );
 
-		_avatar.Style.Width = Length.Pixels( avatar );
-		_avatar.Style.Height = Length.Pixels( avatar );
+		_avatarWrap.Style.Width = Length.Pixels( avatar );
+		_avatarWrap.Style.Height = Length.Pixels( avatar );
+		_avatarWrap.Style.MarginRight = Length.Pixels( gapAvatar );
+
 		_name.Style.FontSize = Length.Pixels( MathF.Round( 13f * scale ) );
-		_badge.Style.FontSize = Length.Pixels( MathF.Round( 10f * scale ) );
 
 		_well.Style.Width = Length.Pixels( wellW );
 		_well.Style.Height = Length.Pixels( wellH );
+		_well.Style.MarginLeft = Length.Pixels( gapWell );
 	}
 
 	public void Dispose()

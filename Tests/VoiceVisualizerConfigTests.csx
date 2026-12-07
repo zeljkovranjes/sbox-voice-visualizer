@@ -10,7 +10,7 @@ public static class VoiceVisualizerConfigTests
 		if ( !def.Enabled ) fail.Add( "default Enabled should be true" );
 		if ( !def.ReplaceDefaultHud ) fail.Add( "default ReplaceDefaultHud should be true" );
 		if ( def.Position != VoiceVisualizerConfig.PositionBottomRight ) fail.Add( "default Position should be bottom-right" );
-		if ( def.Columns != 32 || def.Rows != 12 || def.HalfRows != 6 ) fail.Add( "default matrix should be 32x12 (half 6)" );
+		if ( def.Columns != 28 || def.Rows != 8 || def.HalfRows != 4 ) fail.Add( "default matrix should be 28x8 (half 4)" );
 
 		// Clamping & even-row enforcement
 		var clamped = new VoiceVisualizerConfig();
@@ -50,10 +50,9 @@ public static class VoiceVisualizerConfigTests
 		// Presets
 		var preset = new VoiceVisualizerConfig();
 		preset.ApplyPreset( "studio" );
-		if ( preset.Columns != 44 || preset.Rows != 16 ) fail.Add( "studio preset should set 44x16" );
+		if ( preset.Columns != 36 || preset.Rows != 10 ) fail.Add( "studio preset should set 36x10" );
 		preset.ApplyPreset( "compact" );
-		if ( preset.Columns != 24 || preset.Rows != 8 ) fail.Add( "compact preset should set 24x8" );
-
+		if ( preset.Columns != 22 || preset.Rows != 6 ) fail.Add( "compact preset should set 22x6" );
 		return fail;
 	}
 }
