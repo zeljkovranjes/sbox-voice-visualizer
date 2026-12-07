@@ -65,7 +65,7 @@ public sealed class VoiceVisualizerHud : PanelComponent
 		_stack = root.AddChild<Sandbox.UI.Panel>();
 		_stack.Style.Position = PositionMode.Absolute;
 		_stack.Style.PointerEvents = PointerEvents.None;
-		_stack.Style.Gap = Length.Pixels( 4f );
+		_stack.Style.RowGap = Length.Pixels( 4f );
 		_stack.Style.Display = DisplayMode.None;
 	}
 

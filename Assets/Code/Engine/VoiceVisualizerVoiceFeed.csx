@@ -50,13 +50,14 @@ public sealed class VoiceVisualizerVoiceFeed
 			if ( SandboxVoice.IsMuted( owner.SteamId ) ) continue;
 
 			var recordingLocal = isLocal && voice.IsRecording;
-			var lastPlayed = (float)voice.LastPlayed;
+			var lastPlayed = voice.LastPlayed.Relative;
 			var speaking = lastPlayed < config.HoldSeconds || (recordingLocal && config.MicFeedback);
 			if ( !speaking ) continue;
 
 			var sample = _pool[used];
-			sample.SteamId = owner.SteamId;
-			sample.DisplayName = string.IsNullOrWhiteSpace( owner.DisplayName ) ? owner.SteamId.ToString() : owner.DisplayName;
+			var steamId = owner.SteamId.ToString();
+			sample.SteamId = steamId;
+			sample.DisplayName = string.IsNullOrWhiteSpace( owner.DisplayName ) ? steamId : owner.DisplayName;
 			sample.Amplitude = voice.Amplitude;
 			sample.Visemes = voice.LipSync ? voice.Visemes : null;
 			sample.LaughterScore = voice.LipSync && config.LaughterShimmer ? voice.LaughterScore : 0f;
@@ -121,7 +122,7 @@ public sealed class VoiceVisualizerVoiceFeed
 		if ( net is not null && net.IsValid() && net.DemoRemaining > 0f && used < MaxSpeakers )
 		{
 			var sample = _pool[used];
-			sample.SteamId = net.DemoSteamId;
+			sample.SteamId = net.DemoSteamId ?? "";
 			sample.DisplayName = string.IsNullOrWhiteSpace( net.DemoSpeakerName ) ? "Voice Preview" : net.DemoSpeakerName;
 			sample.Amplitude = _demo.Sample( RealTime.Now );
 			sample.Visemes = _demo.Visemes;

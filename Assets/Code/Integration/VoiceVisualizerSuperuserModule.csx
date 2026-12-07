@@ -195,8 +195,7 @@ public sealed class VoiceVisualizerSuperuserModule : SuperuserModule
 		}
 
 		var label = caller is not null && !string.IsNullOrWhiteSpace( caller.DisplayName ) ? caller.DisplayName : "Voice Preview";
-		ulong steamId = 0UL;
-		if ( caller is not null ) steamId = caller.SteamId;
+		var steamId = caller is not null ? caller.SteamId.ToString() : "";
 		net.StartDemo( seconds, label, steamId );
 		Superuser.Reply( $"Running voice visualizer preview for {seconds:0}s." );
 	}
@@ -243,7 +242,7 @@ public sealed class VoiceVisualizerSuperuserModule : SuperuserModule
 		foreach ( var voice in scene.GetAllComponents<Voice>() )
 		{
 			if ( voice is null || !voice.IsValid() || voice.Network.Owner is null ) continue;
-			if ( voice.LastPlayed < config.HoldSeconds || voice.IsRecording ) count++;
+			if ( voice.LastPlayed.Relative < config.HoldSeconds || voice.IsRecording ) count++;
 		}
 
 		return count;

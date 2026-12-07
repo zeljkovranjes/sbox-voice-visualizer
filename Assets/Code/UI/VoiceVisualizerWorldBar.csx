@@ -33,6 +33,8 @@ public sealed class VoiceVisualizerWorldBar
 		_canvas.Texture = _renderer.Texture;
 		_canvas.Style.Width = Length.Percent( 100f );
 		_canvas.Style.Height = Length.Percent( 100f );
+		_canvas.Style.BackgroundSizeX = Length.Percent( 100f );
+		_canvas.Style.BackgroundSizeY = Length.Percent( 100f );
 		_canvas.Style.PointerEvents = PointerEvents.None;
 	}
 

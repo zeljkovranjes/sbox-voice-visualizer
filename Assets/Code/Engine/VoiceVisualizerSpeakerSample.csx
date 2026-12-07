@@ -4,7 +4,7 @@
 /// </summary>
 public sealed class VoiceVisualizerSpeakerSample
 {
-	public ulong SteamId { get; set; }
+	public string SteamId { get; set; } = "";
 	public string DisplayName { get; set; } = "";
 	public float Amplitude { get; set; }
 	public IReadOnlyList<float> Visemes { get; set; }

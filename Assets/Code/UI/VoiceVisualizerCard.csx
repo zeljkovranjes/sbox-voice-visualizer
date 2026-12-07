@@ -46,7 +46,7 @@ public sealed class VoiceVisualizerCard
 		VoiceVisualizerBitmapRenderer.InlineCanvasWidth,
 		VoiceVisualizerBitmapRenderer.InlineCanvasHeight );
 
-	ulong _assignedSteamId;
+	string _assignedSteamId = "";
 	bool _assignedDemo;
 	string _loadedAvatarId = "";
 	string _lastName = "";
@@ -88,8 +88,9 @@ public sealed class VoiceVisualizerCard
 		_avatarImage = _avatarWrap.AddChild<Sandbox.UI.Image>();
 		_avatarImage.Style.Width = Length.Percent( 100f );
 		_avatarImage.Style.Height = Length.Percent( 100f );
+		_avatarImage.Style.BackgroundSizeX = Length.Percent( 100f );
+		_avatarImage.Style.BackgroundSizeY = Length.Percent( 100f );
 		_avatarImage.Style.PointerEvents = PointerEvents.None;
-
 		_name = _header.AddChild( new Sandbox.UI.Label( "" ) );
 		_name.Style.FlexGrow = 1f;
 		_name.Style.FlexShrink = 1f;
@@ -111,8 +112,9 @@ public sealed class VoiceVisualizerCard
 		_canvas.Texture = _renderer.Texture;
 		_canvas.Style.Width = Length.Percent( 100f );
 		_canvas.Style.Height = Length.Percent( 100f );
+		_canvas.Style.BackgroundSizeX = Length.Percent( 100f );
+		_canvas.Style.BackgroundSizeY = Length.Percent( 100f );
 		_canvas.Style.PointerEvents = PointerEvents.None;
-
 		ApplyLayout( VoiceVisualizerConfig.FormatInline, VoiceVisualizerConfig.DefaultScale );
 	}
 
@@ -184,7 +186,7 @@ public sealed class VoiceVisualizerCard
 	{
 		if ( !_visible ) return;
 		_visible = false;
-		_assignedSteamId = 0UL;
+		_assignedSteamId = "";
 		_assignedDemo = false;
 		_enterProgress = 0f;
 		_waveform.Reset();
@@ -202,7 +204,7 @@ public sealed class VoiceVisualizerCard
 
 		if ( wantAvatar )
 		{
-			var idText = sample.SteamId != 0UL ? sample.SteamId.ToString() : "";
+			var idText = sample.SteamId ?? "";
 			if ( idText != _loadedAvatarId )
 			{
 				_loadedAvatarId = idText;
