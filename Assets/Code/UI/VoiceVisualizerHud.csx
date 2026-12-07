@@ -143,9 +143,15 @@ public sealed class VoiceVisualizerHud : PanelComponent
 		}
 	}
 
+	protected override void OnDisabled()
+	{
+		HideAll();
+		_feed.RestoreDefaultHud();
+	}
+
 	protected override void OnDestroy()
 	{
-		_feed.RestoreDefaultHud( Scene );
+		_feed.RestoreDefaultHud();
 		for ( var i = 0; i < _cards.Count; i++ )
 		{
 			_cards[i].Dispose();

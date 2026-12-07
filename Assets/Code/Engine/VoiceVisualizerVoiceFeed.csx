@@ -11,8 +11,8 @@ public sealed class VoiceVisualizerVoiceFeed
 
 	List<VoiceVisualizerSpeakerSample> _pool = new List<VoiceVisualizerSpeakerSample>();
 	List<VoiceVisualizerSpeakerSample> _active = new List<VoiceVisualizerSpeakerSample>();
+	List<Facepunch.UI.Voices> _hiddenVoices = new List<Facepunch.UI.Voices>();
 	VoiceVisualizerDemoSignal _demo = new VoiceVisualizerDemoSignal();
-	bool _hidDefaultVoices;
 	float _hudCheckAt = -100f;
 
 	public VoiceVisualizerVoiceFeed()
@@ -150,39 +150,51 @@ public sealed class VoiceVisualizerVoiceFeed
 	{
 		if ( scene is null ) return;
 		var shouldHide = config is not null && config.Enabled && config.ReplaceDefaultHud;
-		if ( !shouldHide && !_hidDefaultVoices ) return;
-		if ( shouldHide && _hidDefaultVoices && RealTime.Now - _hudCheckAt < 1.0f ) return;
-		_hudCheckAt = RealTime.Now;
-
-		foreach ( var voices in scene.GetAllComponents<Facepunch.UI.Voices>() )
+		if ( !shouldHide )
 		{
-			if ( voices is null || !voices.IsValid() ) continue;
-			if ( shouldHide )
-			{
-				if ( voices.Enabled ) voices.Enabled = false;
-				_hidDefaultVoices = true;
-			}
-			else
-			{
-				if ( !voices.Enabled ) voices.Enabled = true;
-			}
+			if ( _hiddenVoices.Count > 0 ) RestoreDefaultHud();
+			return;
 		}
 
-		if ( !shouldHide ) _hidDefaultVoices = false;
-	}
+		if ( _hiddenVoices.Count > 0 && RealTime.Now - _hudCheckAt < 1.0f ) return;
+		_hudCheckAt = RealTime.Now;
 
-	/// <summary>Restores Sandbox's built-in voice list if this feed hid it.</summary>
-	public void RestoreDefaultHud( Scene scene )
-	{
-		if ( !_hidDefaultVoices || scene is null ) return;
+		for ( var i = _hiddenVoices.Count - 1; i >= 0; i-- )
+		{
+			var existing = _hiddenVoices[i];
+			if ( existing is null || !existing.IsValid() ) _hiddenVoices.RemoveAt( i );
+		}
+
 		foreach ( var voices in scene.GetAllComponents<Facepunch.UI.Voices>() )
 		{
+			if ( voices is null || !voices.IsValid() || !voices.Enabled ) continue;
+			if ( !_hiddenVoices.Contains( voices ) ) _hiddenVoices.Add( voices );
+		}
+
+		for ( var i = 0; i < _hiddenVoices.Count; i++ )
+		{
+			var voices = _hiddenVoices[i];
+			if ( voices is not null && voices.IsValid() && voices.Enabled )
+			{
+				voices.Enabled = false;
+			}
+		}
+	}
+
+	/// <summary>Restores Sandbox's built-in voice list components previously hidden by this feed.</summary>
+	public void RestoreDefaultHud()
+	{
+		if ( _hiddenVoices.Count == 0 ) return;
+		for ( var i = 0; i < _hiddenVoices.Count; i++ )
+		{
+			var voices = _hiddenVoices[i];
 			if ( voices is not null && voices.IsValid() && !voices.Enabled )
 			{
 				voices.Enabled = true;
 			}
 		}
 
-		_hidDefaultVoices = false;
+		_hiddenVoices.Clear();
+		_hudCheckAt = -100f;
 	}
 }
