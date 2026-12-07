@@ -12,30 +12,48 @@ public sealed class VoiceVisualizerSuperuserModule : SuperuserModule
 
 	const string KeyEnabled = "voicevisualizer.enabled";
 	const string KeyReplaceDefault = "voicevisualizer.replace_default";
+	const string KeyStyle = "voicevisualizer.style";
+	const string KeyFormat = "voicevisualizer.format";
 	const string KeyPosition = "voicevisualizer.position";
 	const string KeyShowSelf = "voicevisualizer.show_self";
 	const string KeyShowAvatars = "voicevisualizer.show_avatars";
+	const string KeyWorldBars = "voicevisualizer.world_bars";
+
 	const string KeyColumns = "voicevisualizer.columns";
 	const string KeyRows = "voicevisualizer.rows";
 	const string KeySensitivity = "voicevisualizer.sensitivity";
 	const string KeyScale = "voicevisualizer.scale";
 	const string KeyHoldSeconds = "voicevisualizer.hold_seconds";
+	const string KeyPeakHold = "voicevisualizer.peak_hold";
+
+	const string KeySpatial = "voicevisualizer.spatial";
+	const string KeyPhoneticVisemes = "voicevisualizer.phonetic_visemes";
+	const string KeyLaughterShimmer = "voicevisualizer.laughter_shimmer";
+	const string KeyMotion = "voicevisualizer.motion";
+	const string KeyMicFeedback = "voicevisualizer.mic_feedback";
 
 	public override string Id() => "voicevisualizer";
 	public override string Title() => "Voice Visualizer";
-	public override string Description() => "Halftone dot-matrix voice activity visualizer for Sandbox.";
+	public override string Description() => "Halftone dot-matrix and spectrum bar voice visualizer for Sandbox.";
 	public override string Author() => "chomnr";
-	public override string Version() => "1.0";
+	public override string Version() => "1.1";
 
 	public override void Start()
 	{
 		Superuser.Permission( PermUse, "Inspect voice visualizer", "Run /voicevis to view active status and settings.", "player" );
 		Superuser.Permission( PermManage, "Manage voice visualizer", "Toggle the voice visualizer or trigger a voice preview.", "admin" );
 
+		// Display
 		Superuser.Setting( KeyEnabled, "bool", "true", 0, 0, "", "Display", "",
-			"Enabled", "Show the halftone voice visualizer HUD when players talk.", false );
+			"Enabled", "Show the voice visualizer HUD when players talk.", false );
 		Superuser.Setting( KeyReplaceDefault, "bool", "true", 0, 0, "", "Display", "",
 			"Replace Sandbox voice HUD", "Hide Sandbox's default voice list while the visualizer is enabled.", false );
+		Superuser.Setting( KeyStyle, "choice", VoiceVisualizerConfig.StyleHalftone, 0, 0,
+			"halftone,bars", "Display", "",
+			"Visualizer style", "Choose between halftone dot-matrix (halftone) and bottom-aligned spectrum bars (bars).", false );
+		Superuser.Setting( KeyFormat, "choice", VoiceVisualizerConfig.FormatInline, 0, 0,
+			"inline,stacked", "Display", "",
+			"Card format", "Inline matches Sandbox's 230x38 row; stacked places a compact avatar/name header above a full-width visualizer.", false );
 		Superuser.Setting( KeyPosition, "choice", VoiceVisualizerConfig.PositionBottomRight, 0, 0,
 			"bottom-right,bottom-left,top-right,top-left", "Display", "",
 			"Corner", "Screen corner where active speaker cards stack.", false );
@@ -43,17 +61,34 @@ public sealed class VoiceVisualizerSuperuserModule : SuperuserModule
 			"Show own voice", "Display a visualizer card while the local player is speaking.", false );
 		Superuser.Setting( KeyShowAvatars, "bool", "true", 0, 0, "", "Display", "",
 			"Show avatars", "Display each speaker's Steam avatar on their card.", false );
+		Superuser.Setting( KeyWorldBars, "bool", "true", 0, 0, "", "Display", "",
+			"World-space bars", "Project a compact distance-faded visualizer above visible remote speakers' heads.", false );
 
+		// Waveform
 		Superuser.Setting( KeyColumns, "integer", "28", VoiceVisualizerConfig.MinColumns, VoiceVisualizerConfig.MaxColumns, "", "Waveform", "",
-			"Columns", "Number of horizontal halftone dot columns per card.", false );
+			"Columns", "Number of horizontal dot or bar columns per card.", false );
 		Superuser.Setting( KeySensitivity, "number", "1.4", VoiceVisualizerConfig.MinSensitivity, VoiceVisualizerConfig.MaxSensitivity, "", "Waveform", "",
 			"Sensitivity", "Amplitude gain applied to incoming voice levels.", false );
+		Superuser.Setting( KeyPeakHold, "bool", "true", 0, 0, "", "Waveform", "",
+			"Peak hold", "Leave falling peak-hold pin-dots (halftone) or floating peak caps (bars) after loudness spikes.", false );
 		Superuser.Setting( KeyRows, "integer", "8", VoiceVisualizerConfig.MinRows, VoiceVisualizerConfig.MaxRows, "", "Waveform", "",
-			"Vertical rows", "Maximum mirrored dot count from bottom to top at peak volume.", true );
+			"Vertical rows", "Maximum mirrored dot count from bottom to top in halftone style.", true );
 		Superuser.Setting( KeyScale, "number", "1.0", VoiceVisualizerConfig.MinScale, VoiceVisualizerConfig.MaxScale, "", "Waveform", "",
-			"Card scale", "Overall size multiplier for speaker cards.", true );
+			"Card scale", "Overall size multiplier for speaker cards and world bars.", true );
 		Superuser.Setting( KeyHoldSeconds, "number", "0.35", VoiceVisualizerConfig.MinHoldSeconds, VoiceVisualizerConfig.MaxHoldSeconds, "", "Waveform", "",
 			"Hold seconds", "How long a speaker card stays visible after voice input pauses.", true );
+
+		// Immersion
+		Superuser.Setting( KeySpatial, "bool", "true", 0, 0, "", "Immersion", "",
+			"Spatial proximity and pan", "Soften distant voices and gently tilt stereo columns toward the speaker's direction.", false );
+		Superuser.Setting( KeyPhoneticVisemes, "bool", "true", 0, 0, "", "Immersion", "",
+			"Phonetic viseme bands", "Group voiced vowels on the left and sibilant consonants on the right instead of linear viseme indices.", false );
+		Superuser.Setting( KeyLaughterShimmer, "bool", "true", 0, 0, "", "Immersion", "",
+			"Laughter shimmer", "Add a bright rhythmic ripple when a speaker's laughter score rises.", false );
+		Superuser.Setting( KeyMotion, "bool", "true", 0, 0, "", "Immersion", "",
+			"Smooth motion and reactive framing", "Slide cards in, fade them out on pause, and brighten the border and avatar frame with speech.", false );
+		Superuser.Setting( KeyMicFeedback, "bool", "true", 0, 0, "", "Immersion", "",
+			"Local mic feedback", "Keep your card open with a subtle breathing pulse while your push-to-talk key is held before you speak.", false );
 
 		// Built-in density presets
 		Superuser.SettingPreset( "compact", KeyColumns, "22" );
@@ -67,6 +102,7 @@ public sealed class VoiceVisualizerSuperuserModule : SuperuserModule
 		Superuser.SettingPreset( "studio", KeyColumns, "36" );
 		Superuser.SettingPreset( "studio", KeyRows, "10" );
 		Superuser.SettingPreset( "studio", KeyScale, "1.15" );
+
 		Superuser.Command( new SuperuserCommandDescriptor( "voicevis", PermUse,
 			"Show the voice visualizer's current settings and active speaker count.", SuperuserExecutionPolicy.ReadOnly ) );
 
@@ -122,7 +158,7 @@ public sealed class VoiceVisualizerSuperuserModule : SuperuserModule
 		var config = ReadSettings();
 		var speakers = CountActiveSpeakers( config );
 		var stateText = config.Enabled ? "enabled" : "disabled";
-		Superuser.Reply( $"Voice Visualizer is {stateText} ({config.Position}, {config.Columns}x{config.Rows} dots, sensitivity {config.Sensitivity:0.##}, scale {config.Scale:0.##}). Active speakers: {speakers}." );
+		Superuser.Reply( $"Voice Visualizer is {stateText} ({config.Style}/{config.Format}, {config.Position}, {config.Columns}x{config.Rows}, sensitivity {config.Sensitivity:0.##}, scale {config.Scale:0.##}). Active speakers: {speakers}." );
 	}
 
 	void RunToggle( Connection caller )
@@ -178,14 +214,23 @@ public sealed class VoiceVisualizerSuperuserModule : SuperuserModule
 		var config = new VoiceVisualizerConfig();
 		config.Enabled = Superuser.SettingBool( KeyEnabled );
 		config.ReplaceDefaultHud = Superuser.SettingBool( KeyReplaceDefault );
+		config.Style = Superuser.SettingValue( KeyStyle );
+		config.Format = Superuser.SettingValue( KeyFormat );
 		config.Position = Superuser.SettingValue( KeyPosition );
 		config.ShowSelf = Superuser.SettingBool( KeyShowSelf );
 		config.ShowAvatars = Superuser.SettingBool( KeyShowAvatars );
+		config.WorldBars = Superuser.SettingBool( KeyWorldBars );
 		config.Columns = (int)Math.Round( Superuser.SettingNumber( KeyColumns ) );
 		config.Rows = (int)Math.Round( Superuser.SettingNumber( KeyRows ) );
 		config.Sensitivity = (float)Superuser.SettingNumber( KeySensitivity );
 		config.Scale = (float)Superuser.SettingNumber( KeyScale );
 		config.HoldSeconds = (float)Superuser.SettingNumber( KeyHoldSeconds );
+		config.PeakHold = Superuser.SettingBool( KeyPeakHold );
+		config.SpatialAudio = Superuser.SettingBool( KeySpatial );
+		config.PhoneticVisemes = Superuser.SettingBool( KeyPhoneticVisemes );
+		config.LaughterShimmer = Superuser.SettingBool( KeyLaughterShimmer );
+		config.SmoothMotion = Superuser.SettingBool( KeyMotion );
+		config.MicFeedback = Superuser.SettingBool( KeyMicFeedback );
 		config.Clamp();
 		return config;
 	}

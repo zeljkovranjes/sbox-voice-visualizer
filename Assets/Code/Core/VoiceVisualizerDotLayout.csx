@@ -1,6 +1,6 @@
 /// <summary>
-/// Geometry math for the symmetrical halftone dot-matrix waveform: orthogonal dot grid mirrored around the horizontal
-/// centerline, with interior dots at full radius and outer tip dots tapering smoothly to pin-dots.
+/// Geometry math for the symmetrical halftone dot-matrix waveform (Style 1, Row 4 Col 2): orthogonal dot grid mirrored
+/// around the horizontal centerline, with full interior dots, tapered outer tip dots, and trailing peak-hold pin-dots.
 /// </summary>
 public static class VoiceVisualizerDotLayout
 {
@@ -9,6 +9,25 @@ public static class VoiceVisualizerDotLayout
 	public const float MinTipScale = 0.26f;
 	public const float TaperSpanRows = 1.35f;
 	public const float ActiveThreshold = 0.012f;
+
+	/// <summary>
+	/// Returns the column count to render inside <paramref name="width"/>x<paramref name="height"/>.
+	/// When <paramref name="fillWidth"/> is true (full-width stacked card), expands columns up to
+	/// <see cref="VoiceVisualizerConfig.MaxColumns"/> so the circular grid fills the entire width cleanly.
+	/// </summary>
+	public static int EffectiveColumns( int width, int height, int requestedColumns, int halfRows, float padding, bool fillWidth )
+	{
+		var clamped = VoiceVisualizerConfig.ClampColumns( requestedColumns );
+		if ( !fillWidth || halfRows <= 0 ) return clamped;
+		var usableW = width - padding * 2f;
+		var usableH = height - padding * 2f;
+		if ( usableW <= 1f || usableH <= 1f ) return clamped;
+		var pitchY = usableH / (halfRows * 2f);
+		if ( pitchY <= 0.5f ) return clamped;
+		var fitted = (int)MathF.Floor( usableW / pitchY );
+		if ( fitted <= clamped ) return clamped;
+		return VoiceVisualizerConfig.ClampColumns( fitted );
+	}
 
 	/// <summary>Grid cell pitch in pixels that fits <paramref name="columns"/> x <c>2*halfRows</c> inside the canvas.</summary>
 	public static float ComputePitch( int width, int height, int columns, int halfRows, float padding )
@@ -65,6 +84,21 @@ public static class VoiceVisualizerDotLayout
 		var scale = MinTipScale + (1f - MinTipScale) * MathF.Sqrt( t );
 		return maxRadius * scale;
 	}
+
+	/// <summary>Row index (0..halfRows-1) for a column's trailing peak-hold pin-dot, or -1 if below active threshold.</summary>
+	public static int PeakRowIndex( float peakLevel, int halfRows )
+	{
+		if ( halfRows <= 0 || peakLevel < ActiveThreshold || float.IsNaN( peakLevel ) ) return -1;
+		if ( peakLevel > 1f ) peakLevel = 1f;
+		var reach = 0.35f + peakLevel * (halfRows - 0.35f);
+		var idx = (int)MathF.Floor( reach );
+		if ( idx < 0 ) idx = 0;
+		if ( idx >= halfRows ) idx = halfRows - 1;
+		return idx;
+	}
+
+	/// <summary>Trailing peak-hold pin-dot radius.</summary>
+	public static float PeakDotRadius( float pitch ) => pitch * 0.21f;
 
 	/// <summary>Subtle resting dot radius along the centerline while a speaker card holds after a pause.</summary>
 	public static float RestingDotRadius( float pitch ) => pitch * 0.16f;

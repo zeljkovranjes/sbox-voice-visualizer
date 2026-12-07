@@ -1,5 +1,6 @@
 /// <summary>
-/// Client-side HUD overlay hosting pooled <see cref="VoiceVisualizerCard"/> rows for every active speaker.
+/// Client-side HUD overlay hosting pooled <see cref="VoiceVisualizerCard"/> rows for every active speaker plus
+/// optional diegetic <see cref="VoiceVisualizerWorldBar"/> strips projected above visible remote speakers.
 /// Matches Sandbox's built-in <c>Voices</c> HUD placement (right deadzone margin, stacked above vitals, 4px gap) and
 /// respects <c>Hud.IsVisible( HudElement.Voices )</c>. Costs near zero when nobody is talking.
 /// </summary>
@@ -8,12 +9,15 @@ public sealed class VoiceVisualizerHud : PanelComponent
 	public const string ObjectName = "Voice Visualizer HUD";
 	const float RedrawIntervalSeconds = 1f / 30f;
 
+	Sandbox.UI.Panel _worldLayer;
 	Sandbox.UI.Panel _stack;
 	List<VoiceVisualizerCard> _cards = new List<VoiceVisualizerCard>();
+	List<VoiceVisualizerWorldBar> _worldBars = new List<VoiceVisualizerWorldBar>();
 	VoiceVisualizerVoiceFeed _feed = new VoiceVisualizerVoiceFeed();
 	VoiceVisualizerConfig _fallbackConfig = new VoiceVisualizerConfig();
 
 	string _appliedPosition = "";
+	bool _isRightCorner = true;
 	float _appliedStackBottom = -1f;
 	bool _stackVisible;
 	float _redrawAccum;
@@ -46,6 +50,15 @@ public sealed class VoiceVisualizerHud : PanelComponent
 		root.Style.Width = Length.Percent( 100f );
 		root.Style.Height = Length.Percent( 100f );
 		root.Style.PointerEvents = PointerEvents.None;
+
+		// World-space overhead visualizer layer sits behind the anchored HUD stack
+		_worldLayer = root.AddChild<Sandbox.UI.Panel>();
+		_worldLayer.Style.Position = PositionMode.Absolute;
+		_worldLayer.Style.Left = Length.Percent( 0f );
+		_worldLayer.Style.Top = Length.Percent( 0f );
+		_worldLayer.Style.Width = Length.Percent( 100f );
+		_worldLayer.Style.Height = Length.Percent( 100f );
+		_worldLayer.Style.PointerEvents = PointerEvents.None;
 
 		_stack = root.AddChild<Sandbox.UI.Panel>();
 		_stack.Style.Position = PositionMode.Absolute;
@@ -93,15 +106,36 @@ public sealed class VoiceVisualizerHud : PanelComponent
 			_redrawAccum = 0f;
 		}
 
+		var now = RealTime.Now;
+		var camera = Scene.Camera;
+		var canShowWorld = config.WorldBars && camera is not null && camera.IsValid() && Hud.IsVisible( HudElement.Nameplates );
+		var scaleFromScreen = Panel.ScaleFromScreen;
+		var worldUsed = 0;
+
 		for ( var i = 0; i < speakers.Count; i++ )
 		{
+			var sample = speakers[i];
 			EnsureCardPool( i + 1 );
-			_cards[i].UpdateSpeaker( speakers[i], config, Time.Delta, redraw );
+			var card = _cards[i];
+			card.UpdateSpeaker( sample, config, Time.Delta, now, _isRightCorner, redraw );
+
+			if ( canShowWorld && sample.HasWorldPosition && sample.IsVisibleInWorld && !sample.IsLocal && !sample.IsDemo )
+			{
+				var screen = camera.PointToScreenPixels( sample.HeadWorldPosition ) * scaleFromScreen;
+				EnsureWorldBarPool( worldUsed + 1 );
+				_worldBars[worldUsed].UpdateWorld( screen, sample, card.Waveform, config, now, redraw );
+				worldUsed++;
+			}
 		}
 
 		for ( var i = speakers.Count; i < _cards.Count; i++ )
 		{
 			_cards[i].Hide();
+		}
+
+		for ( var i = worldUsed; i < _worldBars.Count; i++ )
+		{
+			_worldBars[i].Hide();
 		}
 	}
 
@@ -113,7 +147,13 @@ public sealed class VoiceVisualizerHud : PanelComponent
 			_cards[i].Dispose();
 		}
 
+		for ( var i = 0; i < _worldBars.Count; i++ )
+		{
+			_worldBars[i].Dispose();
+		}
+
 		_cards.Clear();
+		_worldBars.Clear();
 	}
 
 	void EnsureCardPool( int needed )
@@ -121,6 +161,14 @@ public sealed class VoiceVisualizerHud : PanelComponent
 		while ( _cards.Count < needed && _cards.Count < VoiceVisualizerVoiceFeed.MaxSpeakers )
 		{
 			_cards.Add( new VoiceVisualizerCard( _stack ) );
+		}
+	}
+
+	void EnsureWorldBarPool( int needed )
+	{
+		while ( _worldBars.Count < needed && _worldBars.Count < VoiceVisualizerVoiceFeed.MaxSpeakers )
+		{
+			_worldBars.Add( new VoiceVisualizerWorldBar( _worldLayer ) );
 		}
 	}
 
@@ -132,6 +180,11 @@ public sealed class VoiceVisualizerHud : PanelComponent
 		for ( var i = 0; i < _cards.Count; i++ )
 		{
 			_cards[i].Hide();
+		}
+
+		for ( var i = 0; i < _worldBars.Count; i++ )
+		{
+			_worldBars[i].Hide();
 		}
 	}
 
@@ -145,15 +198,15 @@ public sealed class VoiceVisualizerHud : PanelComponent
 			_appliedPosition = normalized;
 			_appliedStackBottom = -1f;
 
-			var isRight = normalized == VoiceVisualizerConfig.PositionBottomRight || normalized == VoiceVisualizerConfig.PositionTopRight;
+			_isRightCorner = normalized == VoiceVisualizerConfig.PositionBottomRight || normalized == VoiceVisualizerConfig.PositionTopRight;
 			var margin = Hud.MarginLength;
 
-			_stack.Style.Left = isRight ? null : margin;
-			_stack.Style.Right = isRight ? margin : null;
+			_stack.Style.Left = _isRightCorner ? null : margin;
+			_stack.Style.Right = _isRightCorner ? margin : null;
 			_stack.Style.Top = isBottom ? null : margin;
 			if ( !isBottom ) _stack.Style.Bottom = null;
 			_stack.Style.FlexDirection = isBottom ? FlexDirection.ColumnReverse : FlexDirection.Column;
-			_stack.Style.AlignItems = isRight ? Align.FlexEnd : Align.FlexStart;
+			_stack.Style.AlignItems = _isRightCorner ? Align.FlexEnd : Align.FlexStart;
 		}
 
 		if ( isBottom )

@@ -1,18 +1,20 @@
 using System.Text.Json.Nodes;
 
 /// <summary>
-/// Configuration for the voice visualizer HUD: layout corner, dot-matrix density, sensitivity, scale and hold time.
+/// Configuration for the voice visualizer HUD: visual style (halftone or spectrum bars), layout format (inline or
+/// full-width stacked), screen corner, dot/bar density, sensitivity, scale, hold time, and immersion toggles.
 /// Shared by standalone defaults and Superuser's synced server settings.
 /// </summary>
 public sealed class VoiceVisualizerConfig
 {
 	public const int MinColumns = 16;
-	public const int MaxColumns = 48;
+	public const int MaxColumns = 64;
 	public const int DefaultColumns = 28;
 
 	public const int MinRows = 6;
 	public const int MaxRows = 16;
 	public const int DefaultRows = 8;
+
 	public const float MinSensitivity = 0.4f;
 	public const float MaxSensitivity = 4.0f;
 	public const float DefaultSensitivity = 1.4f;
@@ -25,6 +27,12 @@ public sealed class VoiceVisualizerConfig
 	public const float MaxHoldSeconds = 2.0f;
 	public const float DefaultHoldSeconds = 0.35f;
 
+	public const string StyleHalftone = "halftone";
+	public const string StyleBars = "bars";
+
+	public const string FormatInline = "inline";
+	public const string FormatStacked = "stacked";
+
 	public const string PositionBottomRight = "bottom-right";
 	public const string PositionBottomLeft = "bottom-left";
 	public const string PositionTopRight = "top-right";
@@ -32,6 +40,8 @@ public sealed class VoiceVisualizerConfig
 
 	public bool Enabled { get; set; } = true;
 	public bool ReplaceDefaultHud { get; set; } = true;
+	public string Style { get; set; } = StyleHalftone;
+	public string Format { get; set; } = FormatInline;
 	public string Position { get; set; } = PositionBottomRight;
 	public bool ShowSelf { get; set; } = true;
 	public bool ShowAvatars { get; set; } = true;
@@ -41,11 +51,22 @@ public sealed class VoiceVisualizerConfig
 	public float Scale { get; set; } = DefaultScale;
 	public float HoldSeconds { get; set; } = DefaultHoldSeconds;
 
+	// Immersion features
+	public bool SpatialAudio { get; set; } = true;
+	public bool PhoneticVisemes { get; set; } = true;
+	public bool LaughterShimmer { get; set; } = true;
+	public bool SmoothMotion { get; set; } = true;
+	public bool PeakHold { get; set; } = true;
+	public bool MicFeedback { get; set; } = true;
+	public bool WorldBars { get; set; } = true;
+
 	/// <summary>Half the total mirrored vertical dot rows (number of dots above and below the centerline).</summary>
 	public int HalfRows => Math.Max( 3, ClampRows( Rows ) / 2 );
 
 	public void Clamp()
 	{
+		Style = NormalizeStyle( Style );
+		Format = NormalizeFormat( Format );
 		Position = NormalizePosition( Position );
 		Columns = ClampColumns( Columns );
 		Rows = ClampRows( Rows );
@@ -59,6 +80,8 @@ public sealed class VoiceVisualizerConfig
 		var copy = new VoiceVisualizerConfig();
 		copy.Enabled = Enabled;
 		copy.ReplaceDefaultHud = ReplaceDefaultHud;
+		copy.Style = Style;
+		copy.Format = Format;
 		copy.Position = Position;
 		copy.ShowSelf = ShowSelf;
 		copy.ShowAvatars = ShowAvatars;
@@ -67,6 +90,13 @@ public sealed class VoiceVisualizerConfig
 		copy.Sensitivity = Sensitivity;
 		copy.Scale = Scale;
 		copy.HoldSeconds = HoldSeconds;
+		copy.SpatialAudio = SpatialAudio;
+		copy.PhoneticVisemes = PhoneticVisemes;
+		copy.LaughterShimmer = LaughterShimmer;
+		copy.SmoothMotion = SmoothMotion;
+		copy.PeakHold = PeakHold;
+		copy.MicFeedback = MicFeedback;
+		copy.WorldBars = WorldBars;
 		copy.Clamp();
 		return copy;
 	}
@@ -76,6 +106,8 @@ public sealed class VoiceVisualizerConfig
 		if ( other is null ) return false;
 		return Enabled == other.Enabled
 			&& ReplaceDefaultHud == other.ReplaceDefaultHud
+			&& Style == other.Style
+			&& Format == other.Format
 			&& Position == other.Position
 			&& ShowSelf == other.ShowSelf
 			&& ShowAvatars == other.ShowAvatars
@@ -83,7 +115,14 @@ public sealed class VoiceVisualizerConfig
 			&& Rows == other.Rows
 			&& MathF.Abs( Sensitivity - other.Sensitivity ) < 0.0005f
 			&& MathF.Abs( Scale - other.Scale ) < 0.0005f
-			&& MathF.Abs( HoldSeconds - other.HoldSeconds ) < 0.0005f;
+			&& MathF.Abs( HoldSeconds - other.HoldSeconds ) < 0.0005f
+			&& SpatialAudio == other.SpatialAudio
+			&& PhoneticVisemes == other.PhoneticVisemes
+			&& LaughterShimmer == other.LaughterShimmer
+			&& SmoothMotion == other.SmoothMotion
+			&& PeakHold == other.PeakHold
+			&& MicFeedback == other.MicFeedback
+			&& WorldBars == other.WorldBars;
 	}
 
 	public void ApplyPreset( string preset )
@@ -117,6 +156,8 @@ public sealed class VoiceVisualizerConfig
 		var root = new JsonObject();
 		root["enabled"] = JsonValue.Create( Enabled );
 		root["replaceDefaultHud"] = JsonValue.Create( ReplaceDefaultHud );
+		root["style"] = JsonValue.Create( Style );
+		root["format"] = JsonValue.Create( Format );
 		root["position"] = JsonValue.Create( Position );
 		root["showSelf"] = JsonValue.Create( ShowSelf );
 		root["showAvatars"] = JsonValue.Create( ShowAvatars );
@@ -125,6 +166,13 @@ public sealed class VoiceVisualizerConfig
 		root["sensitivity"] = JsonValue.Create( Math.Round( Sensitivity, 3 ) );
 		root["scale"] = JsonValue.Create( Math.Round( Scale, 3 ) );
 		root["holdSeconds"] = JsonValue.Create( Math.Round( HoldSeconds, 3 ) );
+		root["spatialAudio"] = JsonValue.Create( SpatialAudio );
+		root["phoneticVisemes"] = JsonValue.Create( PhoneticVisemes );
+		root["laughterShimmer"] = JsonValue.Create( LaughterShimmer );
+		root["smoothMotion"] = JsonValue.Create( SmoothMotion );
+		root["peakHold"] = JsonValue.Create( PeakHold );
+		root["micFeedback"] = JsonValue.Create( MicFeedback );
+		root["worldBars"] = JsonValue.Create( WorldBars );
 		return root.ToJsonString();
 	}
 
@@ -148,6 +196,8 @@ public sealed class VoiceVisualizerConfig
 
 		config.Enabled = ReadBool( obj, "enabled", config.Enabled );
 		config.ReplaceDefaultHud = ReadBool( obj, "replaceDefaultHud", config.ReplaceDefaultHud );
+		config.Style = ReadString( obj, "style", config.Style );
+		config.Format = ReadString( obj, "format", config.Format );
 		config.Position = ReadString( obj, "position", config.Position );
 		config.ShowSelf = ReadBool( obj, "showSelf", config.ShowSelf );
 		config.ShowAvatars = ReadBool( obj, "showAvatars", config.ShowAvatars );
@@ -156,8 +206,29 @@ public sealed class VoiceVisualizerConfig
 		config.Sensitivity = ReadFloat( obj, "sensitivity", config.Sensitivity );
 		config.Scale = ReadFloat( obj, "scale", config.Scale );
 		config.HoldSeconds = ReadFloat( obj, "holdSeconds", config.HoldSeconds );
+		config.SpatialAudio = ReadBool( obj, "spatialAudio", config.SpatialAudio );
+		config.PhoneticVisemes = ReadBool( obj, "phoneticVisemes", config.PhoneticVisemes );
+		config.LaughterShimmer = ReadBool( obj, "laughterShimmer", config.LaughterShimmer );
+		config.SmoothMotion = ReadBool( obj, "smoothMotion", config.SmoothMotion );
+		config.PeakHold = ReadBool( obj, "peakHold", config.PeakHold );
+		config.MicFeedback = ReadBool( obj, "micFeedback", config.MicFeedback );
+		config.WorldBars = ReadBool( obj, "worldBars", config.WorldBars );
 		config.Clamp();
 		return config;
+	}
+
+	public static string NormalizeStyle( string value )
+	{
+		var key = (value ?? "").Trim().ToLowerInvariant();
+		if ( key == StyleBars ) return StyleBars;
+		return StyleHalftone;
+	}
+
+	public static string NormalizeFormat( string value )
+	{
+		var key = (value ?? "").Trim().ToLowerInvariant();
+		if ( key == FormatStacked ) return FormatStacked;
+		return FormatInline;
 	}
 
 	public static string NormalizePosition( string value )
