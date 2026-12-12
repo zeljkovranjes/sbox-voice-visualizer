@@ -45,7 +45,8 @@ public sealed class VoiceVisualizerWorldBar
 		VoiceVisualizerWaveform waveform,
 		VoiceVisualizerConfig config,
 		float now,
-		bool redraw )
+		bool redraw,
+		int glowLevel )
 	{
 		if ( waveform is null || waveform.PeakLevel < VoiceVisualizerDotLayout.ActiveThreshold )
 		{
@@ -90,7 +91,7 @@ public sealed class VoiceVisualizerWorldBar
 		if ( redraw || newlyShown )
 		{
 			var halfRows = Math.Min( config.HalfRows, 4 );
-			_renderer.Render( waveform, config.Style, waveform.Columns, halfRows, config.PeakHold, false, now );
+			_renderer.Render( waveform, config.Style, waveform.Columns, halfRows, config.PeakHold, false, now, 0f, 2f, glowLevel, config.Tint );
 		}
 	}
 

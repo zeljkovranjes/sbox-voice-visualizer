@@ -1,15 +1,14 @@
 /// <summary>
-/// Real-time vocal processor for one speaker supporting two authentic physical modes with zero synthetic carrier waves:
+/// Real-time vocal processor for one speaker. Every update computes both live views of the voice, with no
+/// synthetic carrier waves:
 /// <list type="bullet">
-/// <item><b>Halftone waveform mode</b> (<c>spectrumMode = false</c>): true scrolling time-domain speech waveform driven
-/// by fractionally interpolated live loudness and onset transient history, so every spoken syllable travels cleanly
-/// across the mirrored halftone dots and pauses carve real valleys.</item>
-/// <item><b>Spectrum bar EQ mode</b> (<c>spectrumMode = true</c>): band-isolated 14-band acoustic analyzer driven
-/// directly by live OVR <c>Voice.Visemes</c> (vowels on the left, stops in the middle, fricatives/sibilants on the
-/// right) with fast attack, crisp decay, and zero floor on inactive bands so specific bars spike independently with
-/// what the speaker actually says.</item>
+/// <item><b>Waveform</b> (<see cref="WaveLevel"/>): the scrolling time-domain loudness and onset history, newest sound
+/// in column 0, so every syllable travels across the card and pauses carve real valleys.</item>
+/// <item><b>Spectrum</b> (<see cref="BandLevel"/>): the 14 live OVR <c>Voice.Visemes</c> bands (vowels left, stops in
+/// the middle, sibilants right) with zero floor on inactive bands.</item>
 /// </list>
-/// Allocates no memory during updates.
+/// <c>spectrumMode</c> picks the primary view, which <see cref="ColumnLevel"/>, <see cref="ColumnPeak"/> and
+/// <see cref="PeakLevel"/> follow. Allocates no memory during updates.
 /// </summary>
 public sealed class VoiceVisualizerWaveform
 {
@@ -27,35 +26,43 @@ public sealed class VoiceVisualizerWaveform
 	const float PeakFallRate = 1.65f;
 	const float SilenceFloor = 0.003f;
 
-	float[] _levels = new float[MaxColumns];
+	float[] _waveLevels = new float[MaxColumns];
+	float[] _bandLevels = new float[MaxColumns];
+	float[] _waveTargets = new float[MaxColumns];
+	float[] _bandTargets = new float[MaxColumns];
 	float[] _peaks = new float[MaxColumns];
 	float[] _peakHold = new float[MaxColumns];
-	float[] _targets = new float[MaxColumns];
 	float[] _history = new float[MaxColumns];
 	float[] _visemeBuf = new float[MaxVisemes];
 	float[] _bands = new float[AcousticBandCount];
 	float _sampleAccum;
-	float _phase;
 	float _prevEnergy;
 	float _flux;
 	float _smoothedAmplitude;
 	float _peakLevel;
 	float _laughterIntensity;
+	float _travel;
 	int _columns = VoiceVisualizerConfig.DefaultColumns;
+	bool _spectrumPrimary;
 
 	public int Columns => _columns;
 	public float SmoothedAmplitude => _smoothedAmplitude;
 	public float PeakLevel => _peakLevel;
 	public float LaughterIntensity => _laughterIntensity;
 
+	/// <summary>Loudness integrated over time (loudness × seconds): grows while the speaker talks, holds in silence.</summary>
+	public float VoiceTravel => _travel;
+
 	public void Reset()
 	{
 		for ( var i = 0; i < MaxColumns; i++ )
 		{
-			_levels[i] = 0f;
+			_waveLevels[i] = 0f;
+			_bandLevels[i] = 0f;
+			_waveTargets[i] = 0f;
+			_bandTargets[i] = 0f;
 			_peaks[i] = 0f;
 			_peakHold[i] = 0f;
-			_targets[i] = 0f;
 			_history[i] = 0f;
 		}
 
@@ -63,18 +70,49 @@ public sealed class VoiceVisualizerWaveform
 		for ( var i = 0; i < AcousticBandCount; i++ ) _bands[i] = 0f;
 
 		_sampleAccum = 0f;
-		_phase = 0f;
 		_prevEnergy = 0f;
 		_flux = 0f;
 		_smoothedAmplitude = 0f;
 		_peakLevel = 0f;
 		_laughterIntensity = 0f;
+		_travel = 0f;
 	}
 
+	/// <summary>Level of column <paramref name="index"/> in the primary view (spectrum or waveform).</summary>
 	public float ColumnLevel( int index )
 	{
 		if ( index < 0 || index >= _columns ) return 0f;
-		return _levels[index];
+		return _spectrumPrimary ? _bandLevels[index] : _waveLevels[index];
+	}
+
+	/// <summary>Scrolling loudness history at column <paramref name="index"/> (0 = newest).</summary>
+	public float WaveLevel( int index )
+	{
+		if ( index < 0 || index >= _columns ) return 0f;
+		return _waveLevels[index];
+	}
+
+	/// <summary>Viseme spectrum at column <paramref name="index"/> (0 = lowest band).</summary>
+	public float BandLevel( int index )
+	{
+		if ( index < 0 || index >= _columns ) return 0f;
+		return _bandLevels[index];
+	}
+
+	/// <summary>Loudness history at fractional position <paramref name="u"/> in [0, 1], linearly interpolated.</summary>
+	public float WaveAt( float u ) => Interpolate( _waveLevels, u );
+
+	/// <summary>Viseme spectrum at fractional position <paramref name="u"/> in [0, 1], linearly interpolated.</summary>
+	public float BandAt( float u ) => Interpolate( _bandLevels, u );
+
+	float Interpolate( float[] levels, float u )
+	{
+		if ( _columns <= 1 ) return levels[0];
+		var pos = ClampRange( u, 0f, 1f ) * (_columns - 1);
+		var i = (int)pos;
+		if ( i >= _columns - 1 ) return levels[_columns - 1];
+		var f = pos - i;
+		return levels[i] + (levels[i + 1] - levels[i]) * f;
 	}
 
 	/// <summary>Falling peak-hold level for column <paramref name="index"/>.</summary>
@@ -107,6 +145,7 @@ public sealed class VoiceVisualizerWaveform
 		if ( dt > 0.1f ) dt = 0.1f;
 
 		_columns = VoiceVisualizerConfig.ClampColumns( columns );
+		_spectrumPrimary = spectrumMode;
 		var gain = sensitivity < VoiceVisualizerConfig.MinSensitivity ? VoiceVisualizerConfig.MinSensitivity : sensitivity;
 		var raw = amplitude < 0f || float.IsNaN( amplitude ) ? 0f : amplitude;
 
@@ -126,6 +165,8 @@ public sealed class VoiceVisualizerWaveform
 		var instantFlux = MathF.Abs( energy - _prevEnergy ) * 3.5f;
 		if ( instantFlux > 1f ) instantFlux = 1f;
 		_prevEnergy = energy;
+		_travel += energy * dt;
+		if ( _travel > 10000f ) _travel -= 10000f;
 		var fluxBlend = 1f - MathF.Exp( -(instantFlux > _flux ? 32f : 12f) * dt );
 		_flux = _flux + (instantFlux - _flux) * fluxBlend;
 
@@ -133,17 +174,10 @@ public sealed class VoiceVisualizerWaveform
 		_smoothedAmplitude = _smoothedAmplitude + (energy - _smoothedAmplitude) * ampBlend;
 		if ( _smoothedAmplitude < 0.001f ) _smoothedAmplitude = 0f;
 
-		// Only used for laughter shimmer modulation when LaughterScore > 0
-		if ( _laughterIntensity > 0.01f )
-		{
-			_phase += dt * (8.0f + _laughterIntensity * 6.0f);
-			if ( _phase > 628.3185f ) _phase -= 628.3185f;
-		}
-
 		// Real vocal sample entering column 0 of the time-domain scrolling waveform
 		var waveSample = energy <= 0f ? 0f : ClampRange( energy + _flux * 0.22f * energy, 0f, 1f );
 
-		// Consistent ~0.92s scrolling window across both inline (28 cols) and stacked (46 cols) layouts
+		// Consistent ~0.92s scrolling window whatever the column count
 		var stepSeconds = ClampRange( WaveformWindowSeconds / _columns, MinHistoryStepSeconds, MaxHistoryStepSeconds );
 		_sampleAccum += dt;
 		while ( _sampleAccum >= stepSeconds )
@@ -170,35 +204,27 @@ public sealed class VoiceVisualizerWaveform
 		}
 
 		// Build 14 active speech bands (skipping index 0 = viseme_sil) in acoustic low->high or raw order
-		var visemeTotal = PopulateAcousticBands( _bands, _visemeBuf, visemeCount, phoneticVisemes );
-		var visemeMix = ClampRange( (visemeTotal - 0.02f) / 0.12f, 0f, 1f );
+		PopulateAcousticBands( _bands, _visemeBuf, visemeCount, phoneticVisemes );
 		var denom = _columns > 1 ? (float)(_columns - 1) : 1f;
 		var historyFrac = ClampRange( _sampleAccum / stepSeconds, 0f, 1f );
 
-		if ( spectrumMode )
-		{
-			ComputeSpectrumBarTargets( energy, visemeMix, denom, spatialAudio, stereoPan );
-		}
-		else
-		{
-			ComputeHalftoneWaveTargets( waveSample, historyFrac, denom, spatialAudio, stereoPan );
-		}
+		ComputeSpectrumBarTargets( energy, denom, spatialAudio, stereoPan );
+		ComputeHalftoneWaveTargets( waveSample, historyFrac, denom, spatialAudio, stereoPan );
 
-		// Smooth each column with style-appropriate attack/release and optional peak-hold inertia
+		// Smooth each view with its own attack/release; the primary view drives peak-hold inertia
 		var peak = 0f;
-		var attackRate = spectrumMode ? BarsAttackRate : WaveAttackRate;
-		var releaseRate = spectrumMode ? BarsReleaseRate : WaveReleaseRate;
-		var attackFactor = 1f - MathF.Exp( -attackRate * dt );
-		var releaseFactor = 1f - MathF.Exp( -releaseRate * dt );
+		var waveAttack = 1f - MathF.Exp( -WaveAttackRate * dt );
+		var waveRelease = 1f - MathF.Exp( -WaveReleaseRate * dt );
+		var bandAttack = 1f - MathF.Exp( -BarsAttackRate * dt );
+		var bandRelease = 1f - MathF.Exp( -BarsReleaseRate * dt );
 
 		for ( var i = 0; i < _columns; i++ )
 		{
-			var current = _levels[i];
-			var target = _targets[i];
-			var next = current + (target - current) * (target > current ? attackFactor : releaseFactor);
-			if ( next < 0.001f ) next = 0f;
-			if ( next > 1f ) next = 1f;
-			_levels[i] = next;
+			var waveNext = Smooth( _waveLevels[i], _waveTargets[i], waveAttack, waveRelease );
+			var bandNext = Smooth( _bandLevels[i], _bandTargets[i], bandAttack, bandRelease );
+			_waveLevels[i] = waveNext;
+			_bandLevels[i] = bandNext;
+			var next = spectrumMode ? bandNext : waveNext;
 			if ( next > peak ) peak = next;
 
 			if ( peakHold )
@@ -229,16 +255,24 @@ public sealed class VoiceVisualizerWaveform
 		_peakLevel = peak;
 	}
 
+	static float Smooth( float current, float target, float attack, float release )
+	{
+		var next = current + (target - current) * (target > current ? attack : release);
+		if ( next < 0.001f ) return 0f;
+		if ( next > 1f ) return 1f;
+		return next;
+	}
+
 	/// <summary>
-	/// Band-isolated EQ targets for <c>bars</c> style: each column responds directly to the 14 live OVR speech viseme
+	/// Band-isolated spectrum targets: each column responds directly to the 14 live OVR speech viseme
 	/// bands via a narrow acoustic kernel so active phonemes spike individual bars while inactive bands stay at zero.
-	/// Falls back gracefully to loudness + transient flux only when lipsync data is absent.
+	/// Without lipsync data the spectrum stays empty: nothing is invented in its place.
 	/// </summary>
-	void ComputeSpectrumBarTargets( float energy, float visemeMix, float denom, bool spatialAudio, float stereoPan )
+	void ComputeSpectrumBarTargets( float energy, float denom, bool spatialAudio, float stereoPan )
 	{
 		if ( _smoothedAmplitude <= 0.002f && energy <= 0.002f )
 		{
-			for ( var i = 0; i < _columns; i++ ) _targets[i] = 0f;
+			for ( var i = 0; i < _columns; i++ ) _bandTargets[i] = 0f;
 			return;
 		}
 
@@ -254,36 +288,19 @@ public sealed class VoiceVisualizerWaveform
 			// 1. Primary live phonetic band energy (sharp per-band Gaussian kernel; inactive bands stay near 0)
 			var rawBand = SampleAcousticKernel( u, _bands, AcousticBandCount );
 			var shapedBand = rawBand <= 0.005f ? 0f : MathF.Pow( ClampRange( rawBand * 1.55f, 0f, 1f ), 0.78f );
-			var visemeTarget = shapedBand * loudScale;
+			var target = shapedBand * loudScale * stereoScale;
 
-			// 2. Fallback when LipSync is disabled or warming up on the first frame: speech-body + consonant-transient lobes
-			var fallbackTarget = 0f;
-			if ( visemeMix < 0.999f )
-			{
-				var bodyLobe = MathF.Exp( -((u - 0.28f) * (u - 0.28f)) * 18f ) * _smoothedAmplitude * 0.85f;
-				var midLobe = MathF.Exp( -((u - 0.56f) * (u - 0.56f)) * 22f ) * (0.45f * _smoothedAmplitude + 0.55f * _flux);
-				var hiLobe = MathF.Exp( -((u - 0.82f) * (u - 0.82f)) * 26f ) * _flux * 0.95f;
-				fallbackTarget = ClampRange( bodyLobe + midLobe + hiLobe, 0f, 1f );
-			}
-
-			var target = (visemeTarget * visemeMix + fallbackTarget * (1f - visemeMix)) * stereoScale;
-
-			// Laughter shimmer: bright high-frequency flutter when laughter score rises
-			if ( _laughterIntensity > 0.02f )
-			{
-				var sparkle = 0.5f + 0.5f * MathF.Sin( i * 1.9f - _phase * 1.8f );
-				var hiWeight = 0.35f + 0.65f * u;
-				target += _laughterIntensity * (0.10f + 0.28f * sparkle) * loudness * hiWeight;
-			}
+			// Laughter lifts the live bands in proportion to the measured laughter score
+			if ( _laughterIntensity > 0.02f ) target += _laughterIntensity * 0.25f * target;
 
 			if ( target < 0.002f ) target = 0f;
 			if ( target > 1f ) target = 1f;
-			_targets[i] = target;
+			_bandTargets[i] = target;
 		}
 	}
 
 	/// <summary>
-	/// Pure real-time scrolling time-domain waveform targets for <c>halftone</c> style: each column shows fractionally
+	/// Pure real-time scrolling time-domain waveform targets: each column shows fractionally
 	/// interpolated live speech amplitude/transient history with zero synthetic sine waves or global smear.
 	/// </summary>
 	void ComputeHalftoneWaveTargets( float waveSample, float historyFrac, float denom, bool spatialAudio, float stereoPan )
@@ -297,16 +314,12 @@ public sealed class VoiceVisualizerWaveform
 			var stereoScale = spatialAudio ? VoiceVisualizerSpatialMath.StereoPanWeight( stereoPan, u ) : 1f;
 			var shaped = hist * stereoScale;
 
-			// Laughter shimmer only when real LaughterScore is active on a non-silent column
-			if ( _laughterIntensity > 0.02f && shaped > 0.01f )
-			{
-				var sparkle = 0.5f + 0.5f * MathF.Sin( i * 1.9f - _phase * 1.8f );
-				shaped += _laughterIntensity * (0.08f + 0.22f * sparkle) * shaped;
-			}
+			// Laughter lifts the live history in proportion to the measured laughter score
+			if ( _laughterIntensity > 0.02f ) shaped += _laughterIntensity * 0.2f * shaped;
 
 			if ( shaped < 0.002f ) shaped = 0f;
 			if ( shaped > 1f ) shaped = 1f;
-			_targets[i] = shaped;
+			_waveTargets[i] = shaped;
 		}
 	}
 

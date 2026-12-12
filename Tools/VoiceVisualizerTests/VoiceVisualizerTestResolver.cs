@@ -86,7 +86,7 @@ sealed class VoiceVisualizerTestResolver : IResolver
 		}
 	}
 
-	public Type ResolveType( string name ) => _names.GetValueOrDefault( name );
+	public Type ResolveType( string name, ResolveFilter filter ) => filter == ResolveFilter.Attribute ? null : _names.GetValueOrDefault( name );
 
 	public void GetMembers( Type type, List<MemberInfo> members )
 	{

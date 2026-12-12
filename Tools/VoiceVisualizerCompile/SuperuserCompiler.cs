@@ -84,25 +84,19 @@ static class SuperuserCompiler
 	static Published Publish( SuperuserEngine engine, Dictionary<string, string> sources, Dictionary<string, string> declarations, List<CompileProblem> errors )
 	{
 		var invalid = new List<(Type Type, string Message)>();
-		var module = new ScriptModule( engine.Scripts, 10_000_000, null, null, new ScriptAssemblyOptions
-		{
-			Name = "Sandbox.Game.Scripts",
-			ValidateTypes = types =>
-			{
-				invalid.AddRange( engine.ValidateTypes( types ) );
-				if ( invalid.Count > 0 ) throw new InvalidOperationException( invalid[0].Message );
-			},
-		}, "Sandbox.Game.Scripts" );
+		var module = new ScriptModule( engine.Scripts, null, null, new ScriptAssemblyOptions { Name = "Sandbox.Game.Scripts" }, "Sandbox.Game.Scripts" );
 		var changes = sources.OrderBy( p => p.Key, StringComparer.Ordinal ).Select( p => ScriptFileChange.Add( ScriptDocument.Parse( p.Value, p.Key ) ) ).ToList();
 
 		object code = null;
 		try
 		{
-			// ApplyBatch in its two steps, so the prepared code stays reachable for the name check
+			// ApplyBatch in its two steps, so the prepared code stays reachable for the name check and the engine's
+			// type validation runs before publication, as the engine's hotload does
 			using var update = module.PrepareBatch( changes, default );
 			code = Get( Get( update, "State" ), "Code" );
-			try { typeof( ScriptModule ).GetMethod( "ApplyUpdate", Instance ).Invoke( module, new object[] { update, default( CancellationToken ) } ); }
-			catch ( TargetInvocationException e ) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture( e.InnerException ).Throw(); }
+			invalid.AddRange( engine.ValidateTypes( update.Types ) );
+			if ( invalid.Count > 0 ) throw new InvalidOperationException( invalid[0].Message );
+			module.Publish( update, default );
 		}
 		catch ( Exception e )
 		{

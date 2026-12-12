@@ -108,26 +108,8 @@ public static class VoiceVisualizerPalette
 		return StopColor( StopCount - 1 );
 	}
 
-	/// <summary>Fills <paramref name="target"/> with the halftone spectrum colours for <paramref name="columns"/> columns.</summary>
-	public static void FillColumnColors( Color[] target, int columns )
-	{
-		if ( target is null || columns <= 0 ) return;
-		var count = Math.Min( columns, target.Length );
-		if ( count == 1 )
-		{
-			target[0] = SampleGradient( 0.5f );
-			return;
-		}
-
-		var denom = (float)(count - 1);
-		for ( var i = 0; i < count; i++ )
-		{
-			target[i] = SampleGradient( i / denom );
-		}
-	}
-
 	// --- Style 2: Bottom-aligned spectrum bars (Row 1, Col 3 foreground spectrum) ---
-	// #39C0DD -> #61D58E -> #B6E352 -> #FADE22 -> #F5A01F -> #F46038 -> #F31F5A
+	// #39C0DD -> #3DE38A -> #A8F03A -> #FADE22 -> #F5A01F -> #F46038 -> #F31F5A
 	const int BarFrontStopCount = 7;
 
 	static float BarFrontPos( int index )
@@ -149,8 +131,8 @@ public static class VoiceVisualizerPalette
 		switch ( index )
 		{
 			case 0: return FromRgb( 57, 192, 221 );   // #39C0DD cyan
-			case 1: return FromRgb( 97, 213, 142 );   // #61D58E mint green
-			case 2: return FromRgb( 182, 227, 82 );   // #B6E352 lime
+			case 1: return FromRgb( 61, 227, 138 );   // #3DE38A mint green
+			case 2: return FromRgb( 168, 240, 58 );   // #A8F03A lime
 			case 3: return FromRgb( 250, 222, 34 );   // #FADE22 yellow
 			case 4: return FromRgb( 245, 160, 31 );   // #F5A01F amber-orange
 			case 5: return FromRgb( 244, 96, 56 );    // #F46038 coral orange
@@ -179,24 +161,6 @@ public static class VoiceVisualizerPalette
 		return BarFrontColor( BarFrontStopCount - 1 );
 	}
 
-	/// <summary>Precomputes the spectrum bar colours for <paramref name="columns"/> columns.</summary>
-	public static void FillBarColors( Color[] front, int columns )
-	{
-		if ( front is null || columns <= 0 ) return;
-		var count = Math.Min( columns, front.Length );
-		if ( count == 1 )
-		{
-			front[0] = SampleBarFrontGradient( 0.5f );
-			return;
-		}
-
-		var denom = (float)(count - 1);
-		for ( var i = 0; i < count; i++ )
-		{
-			front[i] = SampleBarFrontGradient( i / denom );
-		}
-	}
-
 	static float Clamp01( float value )
 	{
 		if ( float.IsNaN( value ) || value <= 0f ) return 0f;
@@ -204,9 +168,9 @@ public static class VoiceVisualizerPalette
 		return value;
 	}
 
-	static Color FromRgb( int r, int g, int b ) => new Color( r / 255f, g / 255f, b / 255f, 1f );
+	public static Color FromRgb( int r, int g, int b ) => new Color( r / 255f, g / 255f, b / 255f, 1f );
 
-	static Color LerpColor( Color a, Color b, float t )
+	public static Color LerpColor( Color a, Color b, float t )
 	{
 		return new Color(
 			a.r + (b.r - a.r) * t,

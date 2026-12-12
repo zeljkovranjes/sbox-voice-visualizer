@@ -100,6 +100,16 @@ public static class VoiceVisualizerWaveformTests
 		if ( eqMid.ColumnLevel( 12 ) <= 0.50f || eqMid.ColumnLevel( 0 ) >= 0.08f || eqMid.ColumnLevel( 27 ) >= 0.08f )
 			fail.Add( $"EQ mode 'E' should isolate mid band (left={eqMid.ColumnLevel( 0 )}, mid={eqMid.ColumnLevel( 12 )}, right={eqMid.ColumnLevel( 27 )})" );
 
+		// Both views run every update: the loudness history moves while the spectrum is primary
+		if ( eqMid.WaveLevel( 3 ) <= 0.2f ) fail.Add( $"waveform view should track loudness in spectrum mode, got {eqMid.WaveLevel( 3 )}" );
+		if ( eqMid.BandAt( 12f / 27f ) <= 0.5f ) fail.Add( $"BandAt should interpolate the live spectrum, got {eqMid.BandAt( 12f / 27f )}" );
+
+		// No lipsync data: the spectrum stays empty instead of inventing bands from loudness
+		var noLipsync = new VoiceVisualizerWaveform();
+		for ( var i = 0; i < 15; i++ ) noLipsync.Update( 0.7f, null, 0f, 1f, 0f, 1.4f, 0.016f, 28, true, true, true, false, true );
+		if ( noLipsync.PeakLevel != 0f ) fail.Add( $"spectrum without visemes should stay at 0, got {noLipsync.PeakLevel}" );
+		if ( noLipsync.WaveLevel( 2 ) <= 0.2f ) fail.Add( "loudness history should still move without visemes" );
+
 		// Phonetic formant helper: vowel aa maps left, sibilant SS maps right
 		var vowelVisemes = new float[15];
 		vowelVisemes[10] = 1f;

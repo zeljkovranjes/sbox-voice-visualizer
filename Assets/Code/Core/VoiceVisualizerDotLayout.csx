@@ -12,7 +12,7 @@ public static class VoiceVisualizerDotLayout
 
 	/// <summary>
 	/// Returns the column count to render inside <paramref name="width"/>x<paramref name="height"/>.
-	/// When <paramref name="fillWidth"/> is true (full-width stacked card), expands columns up to
+	/// When <paramref name="fillWidth"/> is true (full-width card), expands columns up to
 	/// <see cref="VoiceVisualizerConfig.MaxColumns"/> so the circular grid fills the entire width cleanly.
 	/// </summary>
 	public static int EffectiveColumns( int width, int height, int requestedColumns, int halfRows, float padding, bool fillWidth )

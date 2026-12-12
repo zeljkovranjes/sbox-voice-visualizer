@@ -90,9 +90,9 @@ static class Check
 		var errors = SuperuserCompiler.Compile( engine, sources );
 		if ( testIsolation )
 		{
-			// Verify ONLY Code/Integration/VoiceVisualizerSuperuserModule.csx failed and everything else compiled clean
-			var integrationFailed = errors.Any( e => (e.File ?? "").Contains( "voicevisualizersuperusermodule.csx", StringComparison.OrdinalIgnoreCase ) );
-			var otherErrors = errors.Where( e => !(e.File ?? "").Contains( "voicevisualizersuperusermodule.csx", StringComparison.OrdinalIgnoreCase ) ).ToList();
+			// Verify ONLY the Superuser files in Code/Integration/ failed and everything else compiled clean
+			var integrationFailed = errors.Any( e => (e.File ?? "").StartsWith( "code/integration/", StringComparison.OrdinalIgnoreCase ) );
+			var otherErrors = errors.Where( e => !(e.File ?? "").StartsWith( "code/integration/", StringComparison.OrdinalIgnoreCase ) ).ToList();
 			foreach ( var p in otherErrors ) Console.WriteLine( $"error {Where( p, locations )}: {p.Code} {p.Message}" );
 			if ( !integrationFailed || otherErrors.Count > 0 )
 			{
@@ -100,7 +100,7 @@ static class Check
 				return 1;
 			}
 
-			Console.WriteLine( "Isolation check passed: only VoiceVisualizerSuperuserModule.csx fails without Superuser; all standalone scripts publish cleanly." );
+			Console.WriteLine( "Isolation check passed: only the Superuser files in Code/Integration/ fail without Superuser; all standalone scripts publish cleanly." );
 			return 0;
 		}
 

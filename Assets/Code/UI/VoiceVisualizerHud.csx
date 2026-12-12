@@ -1,8 +1,9 @@
 /// <summary>
 /// Client-side HUD overlay hosting pooled <see cref="VoiceVisualizerCard"/> rows for every active speaker plus
 /// optional diegetic <see cref="VoiceVisualizerWorldBar"/> strips projected above visible remote speakers.
-/// Matches Sandbox's built-in <c>Voices</c> HUD placement (right deadzone margin, stacked above vitals, 4px gap) and
-/// respects <c>Hud.IsVisible( HudElement.Voices )</c>. Costs near zero when nobody is talking.
+/// Sits in the HUD's edge margin, above the vitals when in a bottom corner, and hides with the corner notices
+/// (<c>Hud.IsVisible( HudElement.Notices )</c>: the camera weapon and freecam hide it). Costs near zero when nobody
+/// is talking.
 /// </summary>
 public sealed class VoiceVisualizerHud : PanelComponent
 {
@@ -17,6 +18,9 @@ public sealed class VoiceVisualizerHud : PanelComponent
 	List<VoiceVisualizerWorldBar> _worldBars = new List<VoiceVisualizerWorldBar>();
 	VoiceVisualizerVoiceFeed _feed = new VoiceVisualizerVoiceFeed();
 	VoiceVisualizerConfig _fallbackConfig = new VoiceVisualizerConfig();
+	VoiceVisualizerGlowLod _glowLod = new VoiceVisualizerGlowLod();
+	VoiceVisualizerNameplates _nameplates = new VoiceVisualizerNameplates();
+	float _lastFrameAt;
 
 	string _appliedPosition = "";
 	bool _isRightCorner = true;
@@ -73,12 +77,16 @@ public sealed class VoiceVisualizerHud : PanelComponent
 	{
 		if ( _stack is null ) return;
 
+		// Frame time for the glow's auto level of detail, measured every frame so pauses in speech don't skew it
+		var frameAt = RealTime.Now;
+		_glowLod.Observe( frameAt - _lastFrameAt );
+		_lastFrameAt = frameAt;
+
 		var net = VoiceVisualizerNet.Find( Scene );
 		var config = net is not null ? net.CurrentConfig() : _fallbackConfig;
+		_nameplates.Sync( Scene, config.Enabled );
 
-		_feed.SyncDefaultHud( Scene, config );
-
-		if ( !config.Enabled || !Hud.IsVisible( HudElement.Voices ) )
+		if ( !config.Enabled || !Hud.IsVisible( HudElement.Notices ) )
 		{
 			HideAll();
 			return;
@@ -111,28 +119,34 @@ public sealed class VoiceVisualizerHud : PanelComponent
 		}
 
 		var now = RealTime.Now;
+		var glowLevel = _glowLod.Level( config.Glow );
 		var camera = Scene.Camera;
 		var canShowWorld = config.WorldBars && camera is not null && camera.IsValid() && Hud.IsVisible( HudElement.Nameplates );
 		var scaleFromScreen = Panel.ScaleFromScreen;
 		var worldUsed = 0;
 
+		var cardsUsed = 0;
 		for ( var i = 0; i < speakers.Count; i++ )
 		{
 			var sample = speakers[i];
-			EnsureCardPool( i + 1 );
-			var card = _cards[i];
-			card.UpdateSpeaker( sample, config, Time.Delta, now, _isRightCorner, redraw );
+			var look = net is not null ? net.LookFor( sample.SteamId ) : "";
+			// Their rank was denied voicevisualizer.use
+			if ( look == VoiceVisualizerNet.LookOff ) continue;
+			EnsureCardPool( cardsUsed + 1 );
+			var card = _cards[cardsUsed];
+			cardsUsed++;
+			card.UpdateSpeaker( sample, config, Time.Delta, now, _isRightCorner, redraw, glowLevel, look );
 
 			if ( canShowWorld && sample.HasWorldPosition && sample.IsVisibleInWorld && !sample.IsLocal && !sample.IsDemo )
 			{
 				var screen = camera.PointToScreenPixels( sample.HeadWorldPosition ) * scaleFromScreen;
 				EnsureWorldBarPool( worldUsed + 1 );
-				_worldBars[worldUsed].UpdateWorld( screen, sample, card.Waveform, config, now, redraw );
+				_worldBars[worldUsed].UpdateWorld( screen, sample, card.Waveform, card.Config, now, redraw, glowLevel );
 				worldUsed++;
 			}
 		}
 
-		for ( var i = speakers.Count; i < _cards.Count; i++ )
+		for ( var i = cardsUsed; i < _cards.Count; i++ )
 		{
 			_cards[i].Hide();
 		}
@@ -146,12 +160,12 @@ public sealed class VoiceVisualizerHud : PanelComponent
 	protected override void OnDisabled()
 	{
 		HideAll();
-		_feed.RestoreDefaultHud();
+		_nameplates.Sync( Scene, false );
 	}
 
 	protected override void OnDestroy()
 	{
-		_feed.RestoreDefaultHud();
+		_nameplates.Sync( Scene, false );
 		for ( var i = 0; i < _cards.Count; i++ )
 		{
 			_cards[i].Dispose();
@@ -221,7 +235,7 @@ public sealed class VoiceVisualizerHud : PanelComponent
 
 		if ( isBottom )
 		{
-			var bottomPx = Hud.StackBottom * Panel.ScaleFromScreen;
+			var bottomPx = Hud.VitalsTop * Panel.ScaleFromScreen;
 			if ( MathF.Abs( bottomPx - _appliedStackBottom ) > 0.5f )
 			{
 				_appliedStackBottom = bottomPx;

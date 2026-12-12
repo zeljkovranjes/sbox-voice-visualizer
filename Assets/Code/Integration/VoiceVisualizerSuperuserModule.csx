@@ -1,23 +1,28 @@
 /// <summary>
 /// Optional Superuser module integration for Voice Visualizer.
 /// Automatically discovered by Superuser when installed (<c>TypeLibrary.GetTypes&lt;SuperuserModule&gt;()</c>), adding
-/// settings, presets, permissions and commands (<c>/voicevis</c>, <c>/voicevis_toggle</c>, <c>/voicevis_demo</c>).
+/// settings, presets, permissions and commands (<c>/voicevis</c>, <c>/voicevis_style</c>, <c>/voicevis_format</c>,
+/// <c>/voicevis_toggle</c>, <c>/voicevis_demo</c>), a colour setting and a look per rank. While it runs, the standalone settings page stands down.
 /// Isolated in its own script file so s&amp;box skips only this file when Superuser is not installed and runs the
 /// standalone visualizer unaffected.
 /// </summary>
 public sealed class VoiceVisualizerSuperuserModule : SuperuserModule
 {
-	const string PermUse = "voicevisualizer.use";
-	const string PermManage = "voicevisualizer.manage";
+	public const string PermUse = "voicevisualizer.use";
+	public const string PermManage = "voicevisualizer.manage";
+
+	/// <summary>The menu list of ranks with their own style and colour, for the Voice Visualizer tab.</summary>
+	public const string RanksList = "voicevisualizer.ranks";
 
 	const string KeyEnabled = "voicevisualizer.enabled";
-	const string KeyReplaceDefault = "voicevisualizer.replace_default";
-	const string KeyStyle = "voicevisualizer.style";
-	const string KeyFormat = "voicevisualizer.format";
+	public const string KeyStyle = "voicevisualizer.style";
+	public const string KeyTint = "voicevisualizer.color";
+	public const string KeyFormat = "voicevisualizer.format";
 	const string KeyPosition = "voicevisualizer.position";
 	const string KeyShowSelf = "voicevisualizer.show_self";
 	const string KeyShowAvatars = "voicevisualizer.show_avatars";
 	const string KeyWorldBars = "voicevisualizer.world_bars";
+	const string KeyGlow = "voicevisualizer.glow";
 
 	const string KeyColumns = "voicevisualizer.columns";
 	const string KeyRows = "voicevisualizer.rows";
@@ -34,26 +39,27 @@ public sealed class VoiceVisualizerSuperuserModule : SuperuserModule
 
 	public override string Id() => "voicevisualizer";
 	public override string Title() => "Voice Visualizer";
-	public override string Description() => "Halftone dot-matrix and spectrum bar voice visualizer for Sandbox.";
+	public override string Description() => "Live voice visualizer for Sandbox with 21 styles drawn from each speaker's voice.";
 	public override string Author() => "chomnr";
-	public override string Version() => "1.1";
+	public override string Version() => "1.2";
 
 	public override void Start()
 	{
-		Superuser.Permission( PermUse, "Inspect voice visualizer", "Run /voicevis to view active status and settings.", "player" );
-		Superuser.Permission( PermManage, "Manage voice visualizer", "Toggle the voice visualizer or trigger a voice preview.", "admin" );
+		Superuser.Permission( PermUse, "Use voice visualizer", "Show a visualizer card for this player while they talk, and run /voicevis. Everyone has it; deny it to a rank to hide theirs.", "player" );
+		Superuser.Permission( PermManage, "Manage voice visualizer", "Change the voice visualizer's style, colour and format for everyone or one rank, toggle it, or trigger a voice preview.", "admin" );
 
 		// Display
 		Superuser.Setting( KeyEnabled, "bool", "true", 0, 0, "", "Display", "",
 			"Enabled", "Show the voice visualizer HUD when players talk.", false );
-		Superuser.Setting( KeyReplaceDefault, "bool", "true", 0, 0, "", "Display", "",
-			"Replace Sandbox voice HUD", "Hide Sandbox's default voice list while the visualizer is enabled.", false );
-		Superuser.Setting( KeyStyle, "choice", VoiceVisualizerConfig.StyleHalftone, 0, 0,
-			"halftone,bars", "Display", "",
-			"Visualizer style", "Choose between halftone dot-matrix (halftone) and bottom-aligned spectrum bars (bars).", false );
+		Superuser.Setting( KeyStyle, "choice", VoiceVisualizerStyles.Halftone, 0, 0,
+			VoiceVisualizerStyles.ChoiceList, "Display", "",
+			"Visualizer style", "Halftone, ember, bars, led, glow, needles, ribbon, bloom, strings, lens, hills, dots, tide, peaks, skyline, helix, contour, scroll, scope, phase or vu. Bars, strings, lens, hills, peaks, skyline and contour draw the lipsync spectrum; the rest draw the loudness. A rank's own value gives its members their own style.", false );
+		Superuser.Setting( KeyTint, "choice", VoiceVisualizerConfig.TintNatural, 0, 0,
+			VoiceVisualizerConfig.TintChoices, "Display", "",
+			"Color", "Natural keeps each style's own colours; any other paints the whole visualizer in that colour. A rank's own value gives its members their own colour.", false );
 		Superuser.Setting( KeyFormat, "choice", VoiceVisualizerConfig.FormatInline, 0, 0,
-			"inline,stacked", "Display", "",
-			"Card format", "Inline matches Sandbox's 230x38 row; stacked places a compact avatar/name header above a full-width visualizer.", false );
+			"inline,full", "Display", "",
+			"Card format", "Inline matches Sandbox's 230x38 row; full runs the visualizer across the whole card with the avatar and name on top of it. A rank's own value gives its members their own format.", false );
 		Superuser.Setting( KeyPosition, "choice", VoiceVisualizerConfig.PositionBottomRight, 0, 0,
 			"bottom-right,bottom-left,top-right,top-left", "Display", "",
 			"Corner", "Screen corner where active speaker cards stack.", false );
@@ -63,6 +69,9 @@ public sealed class VoiceVisualizerSuperuserModule : SuperuserModule
 			"Show avatars", "Display each speaker's Steam avatar on their card.", false );
 		Superuser.Setting( KeyWorldBars, "bool", "true", 0, 0, "", "Display", "",
 			"World-space bars", "Project a compact distance-faded visualizer above visible remote speakers' heads.", false );
+		Superuser.Setting( KeyGlow, "choice", VoiceVisualizerConfig.GlowAuto, 0, 0,
+			"auto,high,low,off", "Display", "",
+			"Vibrance and bloom", "Lift saturation and add a soft bloom under every visualizer style. Auto follows each player's frame rate: bloom when it's smooth, saturation only when it slows, nothing when it slows further.", false );
 
 		// Waveform
 		Superuser.Setting( KeyColumns, "integer", "28", VoiceVisualizerConfig.MinColumns, VoiceVisualizerConfig.MaxColumns, "", "Waveform", "",
@@ -106,6 +115,14 @@ public sealed class VoiceVisualizerSuperuserModule : SuperuserModule
 		Superuser.Command( new SuperuserCommandDescriptor( "voicevis", PermUse,
 			"Show the voice visualizer's current settings and active speaker count.", SuperuserExecutionPolicy.ReadOnly ) );
 
+		Superuser.Command( new SuperuserCommandDescriptor( "voicevis_style", PermManage,
+			"Change the voice visualizer style for everyone.", SuperuserExecutionPolicy.ChangesState )
+			.Argument( SuperuserArgumentDescriptor.Choice( "style", "Visualizer style.", new List<string>( VoiceVisualizerStyles.ChoiceList.Split( ',' ) ) ) ) );
+
+		Superuser.Command( new SuperuserCommandDescriptor( "voicevis_format", PermManage,
+			"Change the voice visualizer card format for everyone.", SuperuserExecutionPolicy.ChangesState )
+			.Argument( SuperuserArgumentDescriptor.Choice( "format", "inline or full.", new List<string>( "inline,full".Split( ',' ) ) ) ) );
+
 		Superuser.Command( new SuperuserCommandDescriptor( "voicevis_toggle", PermManage,
 			"Enable or disable the voice visualizer HUD.", SuperuserExecutionPolicy.ChangesState )
 			.Argument( SuperuserArgumentDescriptor.Boolean( "on", "true to enable, false to disable." ) ) );
@@ -114,23 +131,80 @@ public sealed class VoiceVisualizerSuperuserModule : SuperuserModule
 			"Run a synthetic speech preview on all clients for testing the visualizer without a microphone (0 stops it).", SuperuserExecutionPolicy.ChangesState )
 			.Argument( SuperuserArgumentDescriptor.Integer( "seconds", "Duration in seconds (0 to 30; default 8)." ).Between( 0, 30 ).Optional() ) );
 
+		Superuser.MenuList( RanksList, PermManage );
+
 		PushSettings();
+	}
+
+	/// <summary>
+	/// The ranks, highest immunity first (owner on top), each with its own value of the style and colour ("" for
+	/// everyone's): {"count","items":[{"rank","style","color","format"}]}.
+	/// </summary>
+	public override string MenuPage( Connection caller, string list, string key, string search, int page )
+	{
+		if ( list != RanksList ) return null;
+		var host = SuperuserHost.Find( Game.ActiveScene );
+		if ( host is null || host.State is null ) return null;
+		var state = host.State;
+		var ids = new List<string>();
+		var levels = new List<int>();
+		foreach ( var group in state.Data.Ranks.Groups() )
+		{
+			var at = 0;
+			while ( at < ids.Count && (levels[at] > group.Immunity || (levels[at] == group.Immunity && string.CompareOrdinal( ids[at], group.Id ) < 0)) ) at++;
+			ids.Insert( at, group.Id );
+			levels.Insert( at, group.Immunity );
+		}
+
+		ids.Insert( 0, "owner" );
+		var styles = state.Settings.Registry.Overrides( KeyStyle );
+		var tints = state.Settings.Registry.Overrides( KeyTint );
+		var formats = state.Settings.Registry.Overrides( KeyFormat );
+		var items = new JsonArray();
+		for ( var i = 0; i < ids.Count && i < 20; i++ )
+		{
+			var item = new JsonObject();
+			item["rank"] = JsonValue.Create( ids[i] );
+			item["style"] = JsonValue.Create( styles.ContainsKey( ids[i] ) ? styles[ids[i]] : "" );
+			item["color"] = JsonValue.Create( tints.ContainsKey( ids[i] ) ? tints[ids[i]] : "" );
+			item["format"] = JsonValue.Create( formats.ContainsKey( ids[i] ) ? formats[ids[i]] : "" );
+			items.Add( item );
+		}
+
+		var root = new JsonObject();
+		root["count"] = JsonValue.Create( items.Count );
+		root["items"] = items;
+		return root.ToJsonString();
 	}
 
 	public override void Stop()
 	{
 		var net = VoiceVisualizerNet.Find( Game.ActiveScene );
 		if ( net is null ) return;
+		var looks = net.GameObject.Components.Get<VoiceVisualizerLooks>();
+		if ( looks is not null ) looks.Destroy();
 		var disabled = net.CurrentConfig().Clone();
 		disabled.Enabled = false;
 		net.ManagedBySuperuser = false;
 		net.StopDemo();
+		net.ApplyLooks( "" );
 		net.ApplyConfig( disabled );
 	}
 
 	public override void OnSettingChanged( string key )
 	{
 		PushSettings();
+		if ( key == KeyStyle || key == KeyTint || key == KeyFormat ) Superuser.MenuChanged( RanksList );
+	}
+
+	public override void OnJoin( Connection player )
+	{
+		PublishLooks();
+	}
+
+	public override void OnLeave( Connection player )
+	{
+		PublishLooks();
 	}
 
 	public override void OnCommand( string command, Connection caller )
@@ -138,6 +212,18 @@ public sealed class VoiceVisualizerSuperuserModule : SuperuserModule
 		if ( command == "voicevis" )
 		{
 			RunStatus();
+			return;
+		}
+
+		if ( command == "voicevis_style" )
+		{
+			RunChoice( caller, KeyStyle, "voicevis_style", VoiceVisualizerStyles.Normalize( Superuser.ArgText( "style" ) ), "style" );
+			return;
+		}
+
+		if ( command == "voicevis_format" )
+		{
+			RunChoice( caller, KeyFormat, "voicevis_format", VoiceVisualizerConfig.NormalizeFormat( Superuser.ArgText( "format" ) ), "format" );
 			return;
 		}
 
@@ -158,7 +244,21 @@ public sealed class VoiceVisualizerSuperuserModule : SuperuserModule
 		var config = ReadSettings();
 		var speakers = CountActiveSpeakers( config );
 		var stateText = config.Enabled ? "enabled" : "disabled";
-		Superuser.Reply( $"Voice Visualizer is {stateText} ({config.Style}/{config.Format}, {config.Position}, {config.Columns}x{config.Rows}, sensitivity {config.Sensitivity:0.##}, scale {config.Scale:0.##}). Active speakers: {speakers}." );
+		Superuser.Reply( $"Voice Visualizer is {stateText} ({config.Style}/{config.Format}, {config.Tint}, {config.Position}, {config.Columns}x{config.Rows}, sensitivity {config.Sensitivity:0.##}, scale {config.Scale:0.##}). Active speakers: {speakers}." );
+	}
+
+	void RunChoice( Connection caller, string key, string command, string value, string label )
+	{
+		var current = Superuser.SettingValue( key );
+		if ( value == current )
+		{
+			Superuser.Refuse( "nochange", $"The voice visualizer {label} is already {value}." );
+			return;
+		}
+
+		Superuser.Run( caller, $"set {key} {value}" );
+		Superuser.Undo( command + " " + current );
+		Superuser.Reply( $"Voice visualizer {label} set to {value}." );
 	}
 
 	void RunToggle( Connection caller )
@@ -206,19 +306,30 @@ public sealed class VoiceVisualizerSuperuserModule : SuperuserModule
 		if ( net is null ) return;
 		net.ManagedBySuperuser = true;
 		net.ApplyConfig( ReadSettings() );
+		PublishLooks();
+	}
+
+	// Each player's own look from their rank, kept up to date by the looks component it creates
+	static void PublishLooks()
+	{
+		var net = VoiceVisualizerNet.Find( Game.ActiveScene );
+		if ( net is null ) return;
+		var looks = net.GameObject.Components.GetOrCreate<VoiceVisualizerLooks>();
+		looks.Publish();
 	}
 
 	VoiceVisualizerConfig ReadSettings()
 	{
 		var config = new VoiceVisualizerConfig();
 		config.Enabled = Superuser.SettingBool( KeyEnabled );
-		config.ReplaceDefaultHud = Superuser.SettingBool( KeyReplaceDefault );
 		config.Style = Superuser.SettingValue( KeyStyle );
 		config.Format = Superuser.SettingValue( KeyFormat );
 		config.Position = Superuser.SettingValue( KeyPosition );
 		config.ShowSelf = Superuser.SettingBool( KeyShowSelf );
 		config.ShowAvatars = Superuser.SettingBool( KeyShowAvatars );
 		config.WorldBars = Superuser.SettingBool( KeyWorldBars );
+		config.Glow = Superuser.SettingValue( KeyGlow );
+		config.Tint = Superuser.SettingValue( KeyTint );
 		config.Columns = (int)Math.Round( Superuser.SettingNumber( KeyColumns ) );
 		config.Rows = (int)Math.Round( Superuser.SettingNumber( KeyRows ) );
 		config.Sensitivity = (float)Superuser.SettingNumber( KeySensitivity );

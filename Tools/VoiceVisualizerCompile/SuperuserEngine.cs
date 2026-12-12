@@ -144,7 +144,7 @@ sealed class SuperuserEngine
 			Defines = Array.Empty<string>(),
 			GlobalUsings = new[] { "System", "System.Collections.Generic", "System.Linq", "System.Threading.Tasks", "Sandbox" },
 		};
-		typeof( Sandbox.CodeGenerator ).GetProperty( "ForScriptRuntime", Instance ).SetValue( generator, true );
+		typeof( Sandbox.CodeGenerator ).GetProperty( "ForScriptRuntime", Instance )?.SetValue( generator, true );
 		foreach ( var reference in References() ) generator.AddReference( reference );
 
 		var paths = networking.ToHashSet( StringComparer.OrdinalIgnoreCase );

@@ -8,13 +8,15 @@ public static class VoiceVisualizerConfigTests
 		// Defaults
 		var def = new VoiceVisualizerConfig();
 		if ( !def.Enabled ) fail.Add( "default Enabled should be true" );
-		if ( !def.ReplaceDefaultHud ) fail.Add( "default ReplaceDefaultHud should be true" );
-		if ( def.Style != VoiceVisualizerConfig.StyleHalftone ) fail.Add( "default Style should be halftone" );
+		if ( def.Style != VoiceVisualizerStyles.Halftone ) fail.Add( "default Style should be halftone" );
 		if ( def.Format != VoiceVisualizerConfig.FormatInline ) fail.Add( "default Format should be inline" );
 		if ( def.Position != VoiceVisualizerConfig.PositionBottomRight ) fail.Add( "default Position should be bottom-right" );
 		if ( def.Columns != 28 || def.Rows != 8 || def.HalfRows != 4 ) fail.Add( "default matrix should be 28x8 (half 4)" );
 		if ( !def.SpatialAudio || !def.PhoneticVisemes || !def.LaughterShimmer || !def.SmoothMotion || !def.PeakHold || !def.MicFeedback || !def.WorldBars )
 			fail.Add( "all immersion toggles should default to true" );
+		if ( def.Glow != VoiceVisualizerConfig.GlowAuto ) fail.Add( "glow should default to auto" );
+		if ( VoiceVisualizerConfig.NormalizeGlow( " LOW " ) != VoiceVisualizerConfig.GlowLow || VoiceVisualizerConfig.NormalizeGlow( "ultra" ) != VoiceVisualizerConfig.GlowAuto )
+			fail.Add( "glow quality should normalise known levels and fall back to auto" );
 
 		// Clamping & normalization
 		var clamped = new VoiceVisualizerConfig();
@@ -32,16 +34,15 @@ public static class VoiceVisualizerConfigTests
 		if ( MathF.Abs( clamped.Sensitivity - VoiceVisualizerConfig.MinSensitivity ) > 0.001f ) fail.Add( "Sensitivity should clamp to MinSensitivity" );
 		if ( MathF.Abs( clamped.Scale - VoiceVisualizerConfig.MaxScale ) > 0.001f ) fail.Add( "Scale should clamp to MaxScale" );
 		if ( MathF.Abs( clamped.HoldSeconds - VoiceVisualizerConfig.MaxHoldSeconds ) > 0.001f ) fail.Add( "HoldSeconds should clamp to MaxHoldSeconds" );
-		if ( clamped.Style != VoiceVisualizerConfig.StyleHalftone ) fail.Add( "invalid style should fall back to halftone" );
+		if ( clamped.Style != VoiceVisualizerStyles.Halftone ) fail.Add( "invalid style should fall back to halftone" );
 		if ( clamped.Format != VoiceVisualizerConfig.FormatInline ) fail.Add( "invalid format should fall back to inline" );
 		if ( clamped.Position != VoiceVisualizerConfig.PositionBottomRight ) fail.Add( "invalid position should fall back to bottom-right" );
 
 		// JSON round-trip across all fields
 		var custom = new VoiceVisualizerConfig();
 		custom.Enabled = false;
-		custom.ReplaceDefaultHud = false;
-		custom.Style = VoiceVisualizerConfig.StyleBars;
-		custom.Format = VoiceVisualizerConfig.FormatStacked;
+		custom.Style = VoiceVisualizerStyles.Contour;
+		custom.Format = VoiceVisualizerConfig.FormatFull;
 		custom.Position = VoiceVisualizerConfig.PositionTopLeft;
 		custom.ShowSelf = false;
 		custom.ShowAvatars = false;
@@ -57,12 +58,29 @@ public static class VoiceVisualizerConfigTests
 		custom.PeakHold = false;
 		custom.MicFeedback = false;
 		custom.WorldBars = false;
+		custom.Glow = VoiceVisualizerConfig.GlowOff;
 		var parsed = VoiceVisualizerConfig.FromJson( custom.ToJson() );
 		if ( !custom.EqualsConfig( parsed ) ) fail.Add( "JSON round-trip changed config values" );
 
 		// Malformed JSON falls back cleanly
 		var broken = VoiceVisualizerConfig.FromJson( "{not valid json" );
 		if ( !broken.EqualsConfig( new VoiceVisualizerConfig() ) ) fail.Add( "malformed JSON should return defaults" );
+
+		// Every style survives normalisation; case and whitespace are ignored
+		var listed = VoiceVisualizerStyles.ChoiceList.Split( ',' );
+		if ( listed.Length != VoiceVisualizerStyles.Count ) fail.Add( "ChoiceList should name every style once" );
+		for ( var i = 0; i < VoiceVisualizerStyles.Count; i++ )
+		{
+			var key = VoiceVisualizerStyles.At( i );
+			if ( i < listed.Length && listed[i] != key ) fail.Add( $"ChoiceList position {i} should be {key}" );
+			if ( VoiceVisualizerStyles.Normalize( "  " + key.ToUpperInvariant() + " " ) != key ) fail.Add( $"style {key} should normalise to itself" );
+		}
+
+		if ( VoiceVisualizerStyles.IsKnown( "stacked" ) || VoiceVisualizerConfig.IsKnownFormat( "stacked" ) ) fail.Add( "stacked is no longer a style or format" );
+		if ( !VoiceVisualizerStyles.IsSpectrum( VoiceVisualizerStyles.Contour ) || VoiceVisualizerStyles.IsSpectrum( VoiceVisualizerStyles.Ribbon ) )
+			fail.Add( "contour reads the viseme spectrum, ribbon the loudness history" );
+		if ( VoiceVisualizerStyles.ColumnsFor( VoiceVisualizerStyles.Ribbon, 28, true ) <= VoiceVisualizerStyles.ColumnsFor( VoiceVisualizerStyles.Ribbon, 28, false ) )
+			fail.Add( "full format should widen the data columns" );
 
 		// Presets
 		var preset = new VoiceVisualizerConfig();

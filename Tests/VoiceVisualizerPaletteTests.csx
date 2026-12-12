@@ -32,9 +32,27 @@ public static class VoiceVisualizerPaletteTests
 			fail.Add( "bars front end should match #F31F5A" );
 
 		var fArr = new Color[16];
-		VoiceVisualizerPalette.FillBarColors( fArr, 16 );
+		VoiceVisualizerStylePalette.Fill( fArr, VoiceVisualizerStyles.Bars, 16, false );
 		if ( !Near( fArr[0].r, barL.r ) || !Near( fArr[15].r, barR.r ) )
-			fail.Add( "FillBarColors should span full front gradient" );
+			fail.Add( "bars column colours should span the full front gradient" );
+
+		// Every style stays vibrant: each sampled colour has a bright, saturated dominant channel
+		for ( var s = 0; s < VoiceVisualizerStyles.Count; s++ )
+		{
+			var style = VoiceVisualizerStyles.At( s );
+			for ( var k = 0; k <= 4; k++ )
+			{
+				var u = k / 4f;
+				if ( !Vibrant( VoiceVisualizerStylePalette.Primary( style, u ) ) ) fail.Add( $"{style} primary at {u:0.##} is not vibrant" );
+				if ( !Vibrant( VoiceVisualizerStylePalette.Secondary( style, u ) ) ) fail.Add( $"{style} secondary at {u:0.##} is not vibrant" );
+			}
+
+			if ( !Vibrant( VoiceVisualizerStylePalette.Accent( style ) ) ) fail.Add( $"{style} accent is not vibrant" );
+			for ( var layer = 0; layer < 7; layer++ )
+			{
+				if ( !Vibrant( VoiceVisualizerStylePalette.Layer( style, layer, 7 ) ) ) fail.Add( $"{style} layer {layer} is not vibrant" );
+			}
+		}
 
 		// Superuser dark surface token (#121316) and reactive outline
 		var bg = VoiceVisualizerPalette.SurfaceWindow();
@@ -48,4 +66,11 @@ public static class VoiceVisualizerPaletteTests
 	}
 
 	static bool Near( float a, float b ) => MathF.Abs( a - b ) < 0.01f;
+
+	static bool Vibrant( Color c )
+	{
+		var max = MathF.Max( c.r, MathF.Max( c.g, c.b ) );
+		var min = MathF.Min( c.r, MathF.Min( c.g, c.b ) );
+		return max >= 0.6f && max - min >= 0.45f;
+	}
 }

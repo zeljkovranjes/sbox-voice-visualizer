@@ -43,10 +43,10 @@ public static class VoiceVisualizerDotLayoutTests
 		if ( VoiceVisualizerDotLayout.PeakRowIndex( 0f, 4 ) != -1 ) fail.Add( "PeakRowIndex(0) should be -1" );
 		if ( VoiceVisualizerDotLayout.PeakRowIndex( 1f, 4 ) != 3 ) fail.Add( "PeakRowIndex(1, 4) should be 3" );
 
-		// Full-width stacked expansion fills 440x76 well with more circular columns than default 28
-		var stackedCols = VoiceVisualizerDotLayout.EffectiveColumns( 440, 76, 28, 4, 2.5f, true );
-		if ( stackedCols <= 28 || stackedCols > VoiceVisualizerConfig.MaxColumns )
-			fail.Add( $"stacked EffectiveColumns should expand past 28 (got {stackedCols})" );
+		// Full-width expansion fills the 456x80 full-format canvas with more circular columns than default 28
+		var fullCols = VoiceVisualizerDotLayout.EffectiveColumns( 456, 80, 28, 4, 2.5f, true );
+		if ( fullCols <= 28 || fullCols > VoiceVisualizerConfig.MaxColumns )
+			fail.Add( $"full-format EffectiveColumns should expand past 28 (got {fullCols})" );
 
 		return fail;
 	}

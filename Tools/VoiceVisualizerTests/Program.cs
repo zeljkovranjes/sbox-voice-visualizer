@@ -1,9 +1,6 @@
 using System.Reflection;
 using Breen;
 
-const int GameBudget = 10_000_000;
-const int Budget = 2_000_000_000;
-
 var root = FindRoot( Directory.GetCurrentDirectory() );
 if ( root is null )
 {
@@ -39,7 +36,7 @@ ScriptModule module = null;
 for ( int round = 0; round <= files.Count; round++ )
 {
 	module?.Dispose();
-	module = new ScriptModule( system, Budget, null, null, new ScriptAssemblyOptions { Name = "voice_visualizer_tests" }, "voice_visualizer_tests" );
+	module = new ScriptModule( system, null, null, new ScriptAssemblyOptions { Name = "voice_visualizer_tests" }, "voice_visualizer_tests" );
 	var changes = files.Where( f => !dropped.ContainsKey( f ) ).Select( f => ScriptFileChange.Add( ScriptDocument.Parse( File.ReadAllText( f ), f ) ) ).ToList();
 	if ( changes.Count == 0 ) break;
 	string thrown = null;
@@ -93,7 +90,7 @@ foreach ( var test in tests )
 	var started = System.Diagnostics.Stopwatch.StartNew();
 	try
 	{
-		var report = module.Run<string>( $"var f = {name}.Run();\nreturn f.Count + \"\\n\" + string.Join( \"\\n\", f );", null, GameBudget );
+		var report = module.Run<string>( $"var f = {name}.Run();\nreturn f.Count + \"\\n\" + string.Join( \"\\n\", f );", null );
 		var lines = report.Split( '\n' );
 		var count = int.Parse( lines[0] );
 		if ( count == 0 )

@@ -1,8 +1,7 @@
 /// <summary>
-/// Collects active speakers from Sandbox's <see cref="Voice"/> components (filtering muted players via
-/// <see cref="SandboxVoice"/>), evaluates spatial proximity, stereo direction, and line-of-sight visibility for
-/// overhead world bars, injects demo preview speech when active, and toggles Sandbox's default
-/// <c>Facepunch.UI.Voices</c> HUD cleanly while the visualizer replaces it.
+/// Collects active speakers from the scene's <see cref="Voice"/> components (skipping players the local player muted),
+/// evaluates spatial proximity, stereo direction, and line-of-sight visibility for overhead world bars, injects demo
+/// preview speech when active.
 /// </summary>
 public sealed class VoiceVisualizerVoiceFeed
 {
@@ -11,9 +10,7 @@ public sealed class VoiceVisualizerVoiceFeed
 
 	List<VoiceVisualizerSpeakerSample> _pool = new List<VoiceVisualizerSpeakerSample>();
 	List<VoiceVisualizerSpeakerSample> _active = new List<VoiceVisualizerSpeakerSample>();
-	List<Facepunch.UI.Voices> _hiddenVoices = new List<Facepunch.UI.Voices>();
 	VoiceVisualizerDemoSignal _demo = new VoiceVisualizerDemoSignal();
-	float _hudCheckAt = -100f;
 
 	public VoiceVisualizerVoiceFeed()
 	{
@@ -47,7 +44,7 @@ public sealed class VoiceVisualizerVoiceFeed
 
 			var isLocal = local is not null && owner.Id == local.Id;
 			if ( isLocal && !config.ShowSelf ) continue;
-			if ( SandboxVoice.IsMuted( owner.SteamId ) ) continue;
+			if ( Sandbox.Platform.VoiceChat.IsMuted( owner ) ) continue;
 
 			var recordingLocal = isLocal && voice.IsRecording;
 			var lastPlayed = voice.LastPlayed.Relative;
@@ -143,58 +140,5 @@ public sealed class VoiceVisualizerVoiceFeed
 		}
 
 		return _active;
-	}
-
-	/// <summary>Hides or restores Sandbox's built-in voice list component according to configuration.</summary>
-	public void SyncDefaultHud( Scene scene, VoiceVisualizerConfig config )
-	{
-		if ( scene is null ) return;
-		var shouldHide = config is not null && config.Enabled && config.ReplaceDefaultHud;
-		if ( !shouldHide )
-		{
-			if ( _hiddenVoices.Count > 0 ) RestoreDefaultHud();
-			return;
-		}
-
-		if ( _hiddenVoices.Count > 0 && RealTime.Now - _hudCheckAt < 1.0f ) return;
-		_hudCheckAt = RealTime.Now;
-
-		for ( var i = _hiddenVoices.Count - 1; i >= 0; i-- )
-		{
-			var existing = _hiddenVoices[i];
-			if ( existing is null || !existing.IsValid() ) _hiddenVoices.RemoveAt( i );
-		}
-
-		foreach ( var voices in scene.GetAllComponents<Facepunch.UI.Voices>() )
-		{
-			if ( voices is null || !voices.IsValid() || !voices.Enabled ) continue;
-			if ( !_hiddenVoices.Contains( voices ) ) _hiddenVoices.Add( voices );
-		}
-
-		for ( var i = 0; i < _hiddenVoices.Count; i++ )
-		{
-			var voices = _hiddenVoices[i];
-			if ( voices is not null && voices.IsValid() && voices.Enabled )
-			{
-				voices.Enabled = false;
-			}
-		}
-	}
-
-	/// <summary>Restores Sandbox's built-in voice list components previously hidden by this feed.</summary>
-	public void RestoreDefaultHud()
-	{
-		if ( _hiddenVoices.Count == 0 ) return;
-		for ( var i = 0; i < _hiddenVoices.Count; i++ )
-		{
-			var voices = _hiddenVoices[i];
-			if ( voices is not null && voices.IsValid() && !voices.Enabled )
-			{
-				voices.Enabled = true;
-			}
-		}
-
-		_hiddenVoices.Clear();
-		_hudCheckAt = -100f;
 	}
 }

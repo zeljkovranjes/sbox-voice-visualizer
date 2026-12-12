@@ -3,7 +3,7 @@
 	<!-- Runs engine-free tests (Tests/**) over Assets/Code/Core/** with the installed s&box Breen compiler -->
 	<PropertyGroup>
 		<OutputType>Exe</OutputType>
-		<TargetFramework>net10.0</TargetFramework>
+		<TargetFramework>net11.0</TargetFramework>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>disable</Nullable>
 		<SandboxManaged>$(SBOX_SANDBOX_MANAGED)</SandboxManaged>
