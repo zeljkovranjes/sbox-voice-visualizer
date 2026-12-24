@@ -16,7 +16,7 @@ if ( sandboxSystem is null )
 }
 
 var files = new List<string>();
-AddAll( files, Path.Combine( root, "Assets", "Code", "Core" ) );
+AddAll( files, Path.Combine( root, "Assets", "Code", "voicevisualizer", "Core" ) );
 var tests = new List<string>();
 AddAll( tests, Path.Combine( root, "Tests" ) );
 files.AddRange( tests );

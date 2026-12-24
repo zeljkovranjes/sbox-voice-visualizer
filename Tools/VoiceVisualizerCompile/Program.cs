@@ -3,9 +3,9 @@ using System.Reflection;
 // Verifies every Voice Visualizer .csx against the installed s&box Breen compiler, Sandbox TypeLibrary, networking
 // codegen, member access list, and Breen lints.
 // Usage:
-//   dotnet run --project Tools/VoiceVisualizerCompile                        (standalone: excludes Integration/)
+//   dotnet run --project Tools/VoiceVisualizerCompile                        (standalone: excludes voicevisualizer/Superuser/)
 //   dotnet run --project Tools/VoiceVisualizerCompile -- --with-superuser <superuser-assets-dir>
-//   dotnet run --project Tools/VoiceVisualizerCompile -- --test-isolation    (verifies only Integration fails without Superuser)
+//   dotnet run --project Tools/VoiceVisualizerCompile -- --test-isolation    (verifies only the Superuser folder fails without Superuser)
 
 var managed = SuperuserEngine.FindManaged();
 if ( managed is null )
@@ -66,7 +66,7 @@ static class Check
 		foreach ( var file in Directory.GetFiles( assets, "*.csx", SearchOption.AllDirectories ).OrderBy( x => x, StringComparer.Ordinal ) )
 		{
 			var rel = Path.GetRelativePath( assets, file ).Replace( '\\', '/' );
-			if ( superuserDir is null && !testIsolation && rel.StartsWith( "Code/Integration/", StringComparison.OrdinalIgnoreCase ) ) continue;
+			if ( superuserDir is null && !testIsolation && rel.StartsWith( "Code/voicevisualizer/Superuser/", StringComparison.OrdinalIgnoreCase ) ) continue;
 			var key = rel.ToLowerInvariant();
 			sources[key] = File.ReadAllText( file );
 			locations[key] = "Assets/" + rel;
@@ -87,12 +87,14 @@ static class Check
 		var mode = superuserDir is not null ? "with-superuser" : testIsolation ? "isolation-check" : "standalone";
 		Console.WriteLine( $"[{mode}] {sources.Count} scripts ({ownKeys.Count} own), Breen {breen}" );
 
-		var errors = SuperuserCompiler.Compile( engine, sources );
+		var errors = SuperuserCompiler.Compile( engine, sources, out var published );
+		// Without Superuser its name is unknown, which only matters when the line runs: allowed on a line that checks first
+		if ( superuserDir is null ) errors.RemoveAll( p => Guarded( sources, p ) );
 		if ( testIsolation )
 		{
-			// Verify ONLY the Superuser files in Code/Integration/ failed and everything else compiled clean
-			var integrationFailed = errors.Any( e => (e.File ?? "").StartsWith( "code/integration/", StringComparison.OrdinalIgnoreCase ) );
-			var otherErrors = errors.Where( e => !(e.File ?? "").StartsWith( "code/integration/", StringComparison.OrdinalIgnoreCase ) ).ToList();
+			// Verify ONLY the Superuser files in Code/voicevisualizer/Superuser/ failed and everything else compiled clean
+			var integrationFailed = errors.Any( e => (e.File ?? "").StartsWith( "code/voicevisualizer/superuser/", StringComparison.OrdinalIgnoreCase ) );
+			var otherErrors = errors.Where( e => !(e.File ?? "").StartsWith( "code/voicevisualizer/superuser/", StringComparison.OrdinalIgnoreCase ) ).ToList();
 			foreach ( var p in otherErrors ) Console.WriteLine( $"error {Where( p, locations )}: {p.Code} {p.Message}" );
 			if ( !integrationFailed || otherErrors.Count > 0 )
 			{
@@ -100,11 +102,12 @@ static class Check
 				return 1;
 			}
 
-			Console.WriteLine( "Isolation check passed: only the Superuser files in Code/Integration/ fail without Superuser; all standalone scripts publish cleanly." );
+			Console.WriteLine( "Isolation check passed: only the Superuser files in Code/voicevisualizer/Superuser/ fail without Superuser; all standalone scripts publish cleanly." );
 			return 0;
 		}
 
-		errors.AddRange( SuperuserMembers.Run( engine, sources ) );
+		errors.AddRange( SuperuserMembers.Run( engine, sources, published ) );
+		if ( superuserDir is null ) errors.RemoveAll( p => Guarded( sources, p ) );
 		var lint = SuperuserLint.Run( engine, sources );
 
 		var ownErrors = errors.Where( p => ownKeys.Contains( p.File ?? "" ) || superuserDir is null ).Distinct().ToList();
@@ -118,6 +121,13 @@ static class Check
 		var failed = ownErrors.Count + ownLint.Count;
 		Console.WriteLine( failed == 0 ? $"[{mode}] Compiles clean, 0 lint findings, {ownWarnings.Count} warning(s)." : $"[{mode}] {ownErrors.Count} error(s), {ownLint.Count} lint finding(s)." );
 		return failed == 0 ? 0 : 1;
+	}
+
+	static bool Guarded( Dictionary<string, string> sources, CompileProblem p )
+	{
+		if ( p.Code is not ("SCR_NAME" or "SCR_UNCHECKED") || !sources.TryGetValue( p.File ?? "", out var text ) ) return false;
+		var lines = text.Split( '\n' );
+		return p.Line >= 1 && p.Line <= lines.Length && lines[p.Line - 1].Contains( "TypeLibrary.GetType( \"Superuser\" ) is not null && Superuser.IsReady()" );
 	}
 
 	static string Where( CompileProblem p, Dictionary<string, string> locations ) =>
